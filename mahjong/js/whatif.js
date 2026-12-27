@@ -7,6 +7,8 @@ import { analyze } from "./advisor.js";
 const SEATS = ["あなた", "下家", "対面", "上家"];
 const tiles = { type: "string", description: "牌の並び。例: [5m][0p][東] または 234m067p東東。0は赤5" };
 const one = { type: "string", description: "牌1枚。例: 5m、0p(赤5)、東" };
+const melds = "鳴き1つを「種類:牌」で書く。種類は chi・pon・minkan・ankan。例: [\"pon:白白白\", \"chi:234m\"]";
+// 決まり: 入れ子は8段まで、項目名は英数字だけ、全体で4KBまで。外れると質問そのものが受け付けられない
 export const TOOL = {
   name: "calculate_what_if",
   description: "今の盤面の条件を変えた「もしも」の盤面を作り、アプリの計算プログラムで、選択肢ごとのシャンテン数、手が進む牌、上がりの見込み、点数、待ち、危険度を計算して返す。生徒の質問に「もし」「○○だったら」「○○を引いたら」「○○を切ったら」「点差が違ったら」などの仮定が含まれる時は、必ずこれを使う。変える項目だけを渡せばよく、ほかは今の盤面のまま。2つの条件を比べる時は、1つずつ呼ぶ。",
@@ -19,10 +21,9 @@ export const TOOL = {
       discard: { ...one, description: "この牌を切った後を考える。draw や offered と組み合わせる。" + one.description },
       draw: { ...one, description: "この牌を次に引いたら。今が自分の番(牌を引いた後)なら discard も必要。" + one.description },
       offered: { type: "object", description: "この牌を相手が捨てたら、鳴くか・上がれるか。今が自分の番なら discard も必要", required: ["tile", "from"], properties: { tile: one, from: { type: "string", enum: SEATS.slice(1) } } },
-      my_melds: { type: "array", description: "自分の鳴きを丸ごと置き換える(空の配列なら鳴いていない)。hand も合わせて渡し、手牌の枚数+鳴き1つにつき3枚が14枚(自分の番)か13枚になるようにする", items: { type: "object", required: ["type", "tiles"], properties: { type: { type: "string", enum: ["chi", "pon", "minkan", "ankan"] }, tiles } } },
+      my_melds: { type: "array", items: { type: "string" }, description: melds + "。自分の鳴きを丸ごと置き換える(空の配列なら鳴いていない)。hand も合わせて渡し、手牌の枚数+鳴き1つにつき3枚が14枚(自分の番)か13枚になるようにする" },
       dora: { type: "array", items: { type: "string" }, description: "ドラそのもの(表示牌ではない)を置き換える。例: [\"5m\"]" },
-      opponents: { type: "array", description: "相手の見えている様子を変える", items: { type: "object", required: ["seat"], properties: { seat: { type: "string", enum: SEATS.slice(1) }, riichi: { type: "boolean", description: "リーチしている・していない" }, add_discards: { ...tiles, description: "追加で捨てていたことにする牌。" + tiles.description }, add_melds: { type: "array", items: { type: "object", required: ["type", "tiles"], properties: { type: { type: "string", enum: ["chi", "pon", "minkan", "ankan"] }, tiles } } } } } },
-      // 項目名(key)は英数字だけ。日本語にすると、質問そのものが受け付けられない
+      opponents: { type: "array", description: "相手の見えている様子を変える", items: { type: "object", required: ["seat"], properties: { seat: { type: "string", enum: SEATS.slice(1) }, riichi: { type: "boolean", description: "リーチしている・していない" }, add_discards: { ...tiles, description: "追加で捨てていたことにする牌。" + tiles.description }, add_melds: { type: "array", items: { type: "string" }, description: "追加の鳴き。" + melds } } } },
       scores: { type: "array", description: "点数を変える。変える人だけでよい", items: { type: "object", required: ["seat", "points"], properties: { seat: { type: "string", enum: SEATS }, points: { type: "number" } } } },
       remaining: { type: "number", description: "山の残り枚数" },
       round: { type: "string", description: "局。例: 東1局、南4局" },
@@ -63,7 +64,7 @@ export function build(state, game, w) {
   };
   const takeAll = (list) => { const used = seen(); return list.map((p) => { const id = take(p, used); used.add(id); return id; }); };
   const lose = (p) => { const i = me.hand.findIndex((t) => kindOf(t) === p.kind && isRed(t) === p.red); return i < 0 ? bad(`${code(p)}は手牌にありません`) : me.hand.splice(i, 1)[0]; };
-  const meld = (m, from) => { const ts = takeAll(parseTiles(m.tiles)); if (ts.length !== (/kan/.test(m.type) ? 4 : 3)) bad("鳴きの枚数が合いません"); return { type: m.type, tiles: ts, from, called: m.type === "ankan" ? null : ts[0] }; };
+  const meld = (x, from) => { const q = /^\s*(chi|pon|minkan|ankan)\s*[:： ]\s*(.+)$/.exec(String(x)) || bad(`鳴きの書き方が読めません: ${x}`), m = { type: q[1], tiles: q[2] }; const ts = takeAll(parseTiles(m.tiles)); if (ts.length !== (/kan/.test(m.type) ? 4 : 3)) bad("鳴きの枚数が合いません"); return { type: m.type, tiles: ts, from, called: m.type === "ankan" ? null : ts[0] }; };
 
   if (w.dora) { const k = w.dora.map((x) => single(x).kind), at = inds(); at.forEach((i) => { s.wall[i] = -4; }); if (!k.length || k.length > at.length) { s.kans = Math.min(4, Math.max(1, k.length)) - 1; } inds().forEach((i, j) => { s.wall[i] = -4; const ind = Array.from({ length: 34 }, (_, q) => q).find((q) => doraOf(q) === (k[j] ?? k[0])); s.wall[i] = take({ kind: ind, red: false }); }); s.pos = 136 - DEAD - s.kans - left; }
   for (const o of w.opponents || []) {

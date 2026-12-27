@@ -76,9 +76,10 @@ test("相手が捨てたら鳴くか、鳴いた形、起こらない仮定", ()
   const s = setup("23m567m34p567s白白西北");
   const a = build(s, G, { discard: "北", offered: { tile: "白", from: "対面" } }); assert.equal(a.v.phase, "react"); assert.ok(a.an.options.some((o) => o.action.a === "pon"));
   assert.match(calc(s, { discard: "北", offered: { tile: "1p", from: "対面" } }).text, /鳴くことも上がることもできません/);
-  const m = build(s, G, { hand: "23m34p567s99s西北", my_melds: [{ type: "pon", tiles: "白白白" }] }); assert.equal(m.v.players[0].melds.length, 1);
+  const m = build(s, G, { hand: "23m34p567s99s西北", my_melds: ["pon:白白白"] }); assert.equal(m.v.players[0].melds.length, 1);
+  const o = build(s, G, { opponents: [{ seat: "下家", add_melds: ["pon:發發發"] }] }); assert.equal(o.v.players[1].melds[0].type, "pon");
   assert.match(calc(s, { hand: "11111m567m34p567s9s" }).text, /使い切って/); assert.match(calc(s, { hand: "123m" }).text, /枚分/);
-  for (const junk of [null, "x", { hand: 5 }, { opponents: [{ seat: "誰か" }] }, { scores: [{ seat: "あなた", points: "多い" }] }, { scores: { あなた: 1 } }, { round: "西1局" }, { dora: [] }]) assert.doesNotThrow(() => whatIf(s, G, junk, positionText));
+  for (const junk of [null, "x", { hand: 5 }, { opponents: [{ seat: "誰か" }] }, { scores: [{ seat: "あなた", points: "多い" }] }, { scores: { あなた: 1 } }, { round: "西1局" }, { my_melds: [{ type: "pon" }] }, { dora: [] }]) assert.doesNotThrow(() => whatIf(s, G, junk, positionText));
 });
 test("相手の手牌や山を混ぜても、もしもの答えは変わらない", () => {
   let n = 0; const rnd = rng(5);
@@ -104,6 +105,8 @@ test("AIが道具を呼ぶと計算結果を返し、回数に上限がある", 
 });
 test("道具の説明は、AIの受け口の決まりを守っている", () => {
   (function walk(s) { for (const [k, x] of Object.entries(s.properties || {})) { assert.match(k, /^[a-zA-Z0-9_.-]{1,64}$/); walk(x); } if (s.items) walk(s.items); })(TOOL.inputSchema);
+  const fits = (x, n) => typeof x !== "object" || !x || (n > 0 && Object.values(x).every((y) => fits(y, n - 1)));
+  assert.ok(fits(TOOL.inputSchema, 8), "入れ子は8段まで");
   assert.match(TOOL.name, /^[a-zA-Z0-9_-]{1,128}$/);
   assert.ok(Buffer.byteLength(JSON.stringify(TOOL.inputSchema)) <= 4096); assert.ok(Buffer.byteLength(TOOL.description) <= 1024);
 });
