@@ -4,11 +4,14 @@ import { viewOf, roundName, windName, relName } from "./view.js";
 import { analyze, sameAction, actionName, dangerOf, findOption } from "./advisor.js";
 import { explain } from "./explain.js";
 import { decide } from "./bot.js";
-import { positionText, revealText, ask, MODELS } from "./ai.js";
+import { positionText, revealText, ask, askClaude, MODELS } from "./ai.js";
 import { sprite, art } from "./tileart.js";
-import { db, save } from "./store.js";
+import { db, save, cloud } from "./store.js";
 import { steps, open, note, summary, CATS } from "./review.js";
 
+const ART = document.documentElement.dataset.host === "artifact"; // Claudeの中で開く版
+let sample = null, sampleOff = false;
+const canAsk = () => (ART ? !sampleOff : !!set.key);
 const $ = (id) => document.getElementById(id), app = $("app"), set = db.settings;
 $("sprite").innerHTML = sprite();
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -95,7 +98,7 @@ function chat() {
   <div class="chips">${chips.map((c) => (c[0] === "[" ? `<button data-ask="${esc(tileName(sel))}を切るとどうなる？">${ti(sel)} を切るとどうなる？</button>` : `<button data-ask="${c}">${c}</button>`)).join("")}</div>
   <label class="f" for="qtext" style="margin-top:6px">自由に質問</label><textarea id="qtext" placeholder="例：ここで鳴かずに進める手はありますか？">${esc(U.draft || "")}</textarea>
   <div class="btns" style="margin-top:8px"><button class="main" data-act="send">質問する</button><button data-act="copy">盤面をコピー</button></div>
-  ${set.key ? "" : '<p class="note">AIに質問するには、設定でAPIキーを入れてください。「盤面をコピー」してClaudeアプリに貼って聞くこともできます。</p>'}`}</section>`;
+  ${canAsk() ? "" : ART ? '<p class="note">ここではClaudeに質問できません。「盤面をコピー」してチャットに貼ると聞けます。</p>' : '<p class="note">AIに質問するには、設定でAPIキーを入れてください。「盤面をコピー」してClaudeアプリに貼って聞くこともできます。</p>'}`}</section>`;
 }
 
 /* ---------- 対局 ---------- */
@@ -129,7 +132,7 @@ function choose(a) {
   const lv = U.x.grade.level, quiet = set.stop === "diff" && (lv === "best" || lv === "even");
   if (quiet) { toast(VERDICT[lv]); return next(); }
   render(); window.scrollTo({ top: 0 });
-  if (set.autoAI && set.key) question("この場面の考え方を、くわしく教えてください。");
+  if (set.autoAI && canAsk()) question("この場面の考え方を、くわしく教えてください。");
 }
 function next() { const a = U.choice; if (!a) return; commit(a); persist(); window.scrollTo({ top: 0 }); loop(); }
 function finishHand() {
@@ -233,7 +236,7 @@ async function question(q) {
   q = q.trim(); if (!q) return toast("質問を入力してください。");
   if (U.busy) return toast("前の質問に答えています。");
   U.asking = true;
-  if (!set.key) { U.draft = q; render(); toast("設定でAPIキーを入れると質問できます。"); return scrollChat(); }
+  if (!canAsk()) { U.draft = q; render(); toast(ART ? "ここではClaudeに質問できません。" : "設定でAPIキーを入れると質問できます。"); return scrollChat(); }
   const g = gameNow(), key = chatKey(), list = ((g.chats ||= {})[key] ||= []);
   const chosen = isReview() ? U.alt || U.st[U.i].action : U.choice;
   // 会話は盤面ごと。最初の質問に盤面を付け、後からは質問だけを足す
@@ -244,7 +247,10 @@ async function talk(g, key, list, msg) {
   const owner = U; list.push(msg); owner.busy = key; owner.live = ""; owner.draft = ""; render(); scrollChat();
   abort = new AbortController();
   const hist = []; for (const m of list) if (!m.err && !m.failed) hist.push({ role: m.role, content: m.content });
-  const r = await ask({ key: set.key, model: set.model, messages: hist, signal: abort.signal, onText: (t) => { owner.live = t; const e = $("live"); if (e && U === owner && owner.busy === key) e.innerHTML = rich(t); } });
+  const signal = abort.signal;
+  if (ART && !sample) { sample = (await window.claude?.use("sample")) || null; sampleOff = !sample; }
+  const send = ART ? (o) => (sample ? askClaude(sample, o) : { ok: false, text: "ここではClaudeに質問できません。「盤面をコピー」してチャットで聞けます。" }) : (o) => ask({ key: set.key, model: set.model, ...o });
+  const r = await send({ messages: hist, signal, onText: (t) => { owner.live = t; const e = $("live"); if (e && U === owner && owner.busy === key) e.innerHTML = rich(t); } });
   owner.busy = null; owner.live = "";
   if (r.ok) list.push({ role: "assistant", content: r.text }); else { msg.failed = true; list.push({ role: "assistant", content: r.text, err: true }); }
   // 失敗した質問が最初の1件なら、盤面の文は次の質問で付け直す
@@ -254,7 +260,7 @@ async function talk(g, key, list, msg) {
 const keepDraft = () => { const e = $("qtext"); if (e) U.draft = e.value; };
 const scrollChat = () => $("chat")?.scrollIntoView({ block: "start", behavior: "smooth" });
 async function summaryAI() {
-  if (!set.key) return toast("設定でAPIキーを入れると使えます。");
+  if (!canAsk()) return toast(ART ? "ここではClaudeに質問できません。" : "設定でAPIキーを入れると使えます。");
   if (U.busy) return;
   const m = U.sum, g = U.g, list = ((g.chats ||= {}).summary = []);
   const scenes = m.key.map((k, i) => { const p = open(g, k); return `## 場面${i + 1}\n` + positionText(p.v, p.an, k.action); }).join("\n\n");
@@ -266,18 +272,18 @@ async function summaryAI() {
 function home() {
   const demo = [4, 5, 6, 12, 13, 27], g = db.current;
   return `<div class="page"><div class="hero"><h1>麻雀コーチ</h1><div class="demo">${demo.map((k, i) => `<span>${tk(k)}${i === 5 ? PEN : ""}</span>`).join("")}</div><p>1打ごとに、切る牌とその理由、大きな考え方を先生が教えます。</p></div>
-  <div class="stack">${g ? '<button class="main" data-act="resume">対局を続ける</button><button data-act="new">新しく対局を始める</button>' : '<button class="main" data-act="new">対局を始める</button>'}<button data-act="settings">設定</button><button data-act="rules">このアプリのルールと言葉</button></div>
-  <h2>感想戦</h2><div class="games">${db.games.length ? db.games.map((x, i) => `<button data-game="${i}"><span>${new Date(x.date).toLocaleDateString("ja-JP", { month: "long", day: "numeric" })} ${x.length === "east" ? "東風戦" : "半荘戦"}</span><b>${x.final.rank.indexOf(0) + 1}位 ${x.final.scores[0]}点</b></button>`).join("") : "<p>対局が終わると、ここから1手ずつ見返せます。</p>"}</div></div>`;
+  <div class="stack">${U.confirm ? '<p>途中の対局を終わりにして、新しく始めますか？ 途中の対局は残りません。</p><button class="main" data-act="newyes">新しく始める</button><button data-act="home">やめる</button>' : g ? '<button class="main" data-act="resume">対局を続ける</button><button data-act="new">新しく対局を始める</button>' : '<button class="main" data-act="new">対局を始める</button>'}<button data-act="settings">設定</button><button data-act="rules">このアプリのルールと言葉</button></div>
+  <h2>感想戦</h2><div class="games">${db.games.length ? db.games.map((x, i) => `<button data-game="${i}"><span>${new Date(x.date).toLocaleDateString("ja-JP", { month: "long", day: "numeric" })} ${x.length === "east" ? "東風戦" : "半荘戦"}</span><b>${x.final.rank.indexOf(0) + 1}位 ${x.final.scores[0]}点</b></button>`).join("") : "<p>対局が終わると、ここから1手ずつ見返せます。</p>"}</div>${ART ? `<p class="note">${cloud.status === "on" ? "対局の記録は、あなた専用の場所に保存しています。別の端末でも続きから打てます。" : "今は、対局の記録をこの端末にだけ保存しています。"}</p><claude-share></claude-share>` : ""}</div>`;
 }
 const sel = (id, name, opts) => `<label class="f" for="${id}">${name}<select id="${id}" data-set="${id}">${opts.map(([v, n]) => `<option value="${v}" ${set[id] === v ? "selected" : ""}>${n}</option>`).join("")}</select></label>`;
 const ck = (id, name) => `<label class="ck" for="${id}"><input type="checkbox" id="${id}" data-set="${id}" ${set[id] ? "checked" : ""}>${name}</label>`;
 function settings() {
   return `<div class="page"><h1>設定</h1>${sel("length", "対局の長さ", [["east", "東風戦(短め)"], ["south", "半荘戦(長め)"]])}${sel("level", "相手の強さ", [["weak", "弱い"], ["normal", "普通"]])}<p class="note">長さと強さは、次の対局から変わります。</p>
   ${sel("stop", "先生の答えを見せる時", [["always", "毎回"], ["diff", "おすすめと差がある時だけ"]])}${ck("names", "牌の名前を文字でも表示する")}
-  <h2>AIへの質問</h2><label class="f" for="key">APIキー<input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-" value="${esc(set.key)}"></label>
+  ${ART ? `<h2>Claudeへの質問</h2>${ck("autoAI", "毎回、Claudeの詳しい説明も自動で出す")}<p class="note">質問は、あなたのClaudeの利用枠を使います。最初の質問の時に、許可を求める画面が出ます。</p>` : `<h2>AIへの質問</h2><label class="f" for="key">APIキー<input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-" value="${esc(set.key)}"></label>
   <div class="btns"><button class="main" data-act="savekey">キーを保存する</button><button data-act="delkey">キーを消す</button></div>
   <p class="note">キーはこの端末のブラウザの中だけに保存し、質問する時にAnthropicへ直接送ります。同じ場所(github.io)で公開しているあなたの他のページからも読めるため、Console(キーの管理画面)で使用額の上限を付けておくと安心です。</p>
-  ${sel("model", "AIモデル", MODELS)}${ck("autoAI", "毎回、AIの詳しい説明も自動で出す")}<p class="note">質問すると、盤面と質問の内容がAnthropicに送られます。</p>
+  ${sel("model", "AIモデル", MODELS)}${ck("autoAI", "毎回、AIの詳しい説明も自動で出す")}<p class="note">質問すると、盤面と質問の内容がAnthropicに送られます。</p>`}
   <div class="btns"><button data-act="home">最初の画面へ</button></div></div>`;
 }
 const rules = () => `<div class="page"><h1>ルールと言葉</h1><h2>ルール</h2><p>4人麻雀、25,000点持ち。赤ドラは各種1枚、喰いタンと後付けはあり、一発と裏ドラもあります。</p><ul><li>2人以上が同時にロンした時は、全員が上がりになります。</li><li>誰かの点数が0点を下回ると、対局が終わります。</li><li>最後の局で親が上がるかテンパイで1位なら終わり、1位でなければ続きます。延長戦はありません。</li><li>カンのドラは、どのカンでもすぐに増えます。</li><li>途中で流れるのは九種九牌だけです。流し満貫はありません。</li><li>鳴いてすぐ同じ牌や、同じ並びの反対側の牌は切れません(喰い替え禁止)。</li></ul>
@@ -292,7 +298,8 @@ function resume() {
 }
 const ACT = {
   home: () => show("home"), settings: () => show("settings"), rules: () => show("rules"), resume: () => (U.back ? ((U = U.back), render()) : resume()),
-  new: () => { if (cur() && !confirm("途中の対局を終わりにして、新しく始めますか？")) return; db.current = newGame({ length: set.length, level: set.level }); persist(); resume(); },
+  new: () => { if (!cur()) return ACT.newyes(); U.confirm = true; render(); },
+  newyes: () => { db.current = newGame({ length: set.length, level: set.level }); persist(); resume(); },
   riichi: () => { U.riichi = !U.riichi; U.sel = null; render(); },
   cut: () => { const a = U.v.options.find((o) => o.t === "discard" && o.tile === U.sel && !!o.riichi === !!U.riichi); if (a) choose(a); },
   hint: () => { U.hint = !U.hint; render(); if (U.hint) document.querySelector(".paper")?.scrollIntoView({ block: "nearest", behavior: "smooth" }); },
@@ -326,5 +333,23 @@ app.addEventListener("change", (e) => {
   if (t.dataset.set) { set[t.dataset.set] = t.type === "checkbox" ? t.checked : t.value; persist(); toast("設定を変えました。"); }
 });
 document.addEventListener("keydown", (e) => { if (isReview() && !U.home && !/TEXTAREA|SELECT|INPUT/.test(e.target.tagName)) { if (e.key === "ArrowLeft") go(U.i - 1); if (e.key === "ArrowRight") go(U.i + 1); } });
-render();
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+if (!ART) { render(); navigator.serviceWorker?.register("sw.js").catch(() => {}); }
+else {
+  const hot = window.claude?.hot; let started = false, last = 0;
+  const start = () => { if (started) return; started = true; const d = hot?.data; if (d?.play && cur()) { resume(); U.draft = d.draft || ""; } else render(); };
+  hot?.snapshot(() => ({ play: U.screen === "play", draft: $("qtext")?.value || "" }));
+  const pull = async () => {
+    last = Date.now();
+    try { if (await cloud.pull(() => started && U.screen !== "home")) save(); } catch { cloud.status = "off"; }
+    if (started && U.screen === "home" && !U.confirm) render();
+  };
+  setTimeout(start, 8000); // 保存場所の返事が遅い時は、この端末の記録で始める
+  (async () => {
+    try {
+      const [d, u] = await Promise.all([window.claude?.use("db"), window.claude?.use("user")]), id = await u?.id();
+      if (d && id) { cloud.connect(d.collection("data/users/" + id)); await pull(); document.addEventListener("visibilitychange", () => { if (!document.hidden && U.screen === "home" && Date.now() - last > 20000) pull(); }); }
+      else cloud.status = "off";
+    } catch { cloud.status = "off"; }
+    start();
+  })();
+}

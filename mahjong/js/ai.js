@@ -59,6 +59,22 @@ export function errorText(e, Anthropic) {
   if (st === 400) return "AIが質問を受け付けませんでした：" + (e.message || "").slice(0, 160);
   return "AIにつながりませんでした。通信を確認してください。対局はこのまま続けられます。";
 }
+// アーティファクト版：見ている人自身の Claude に聞く(APIキーは使わない)
+const SAMPLE_ERR = {
+  cancelled: "質問を中止しました。",
+  not_granted: "Claudeの利用が許可されていません。ページを開き直すと、もう一度許可を選べます。",
+  sampling_disabled: "このアカウントでは、ここからClaudeに質問できません。「盤面をコピー」してチャットで聞けます。",
+  rate_limited: "Claudeの利用の上限に達しています。少し待ってからもう一度試してください。",
+  session_expired: "Claudeにもう一度ログインしてください。",
+  refused: "この質問には答えられませんでした。聞き方を変えて試してください。",
+  prompt_too_large: "会話が長くなりすぎました。別の盤面で質問し直してください。",
+};
+export async function askClaude(sample, { messages, onText, signal }) {
+  try {
+    const r = await sample([{ role: "user", content: SYSTEM }, ...messages], { modelTier: "complex", cache: false, signal, onText: ({ text }) => onText?.(text) });
+    return { ok: true, text: r.text + (r.truncated ? "\n(長くなったため、途中で終わっています)" : "") };
+  } catch (e) { return { ok: false, text: SAMPLE_ERR[e?.code] || "Claudeから答えが返りませんでした。もう一度試してください。" }; }
+}
 // messages: [{role, content}]。onText には、それまでの全文を渡す
 export async function ask({ key, model, messages, onText, signal, load = () => import("../vendor/anthropic.js") }) {
   let A;

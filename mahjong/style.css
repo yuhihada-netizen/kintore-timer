@@ -1,4 +1,4 @@
-:root{--mat:#1b5673;--mat2:#123a52;--line:#3f7893;--ivory:#fdfcf6;--back:#c9a86a;--paper:#fff;--ink:#1b2530;--sub:#51616e;--rule:#d5dde2;--red:#d6361f;--safe:#1c7550;--warn:#935f00;--blue:#1d4f91;
+:root{color-scheme:light;--mat:#1b5673;--mat2:#123a52;--line:#3f7893;--ivory:#fdfcf6;--back:#c9a86a;--paper:#fff;--ink:#1b2530;--sub:#51616e;--rule:#d5dde2;--red:#d6361f;--safe:#1c7550;--warn:#935f00;--blue:#1d4f91;
 --hand:"Klee One","Hiragino Maru Gothic ProN","Yu Kyokasho",sans-serif;--body:"BIZ UDPGothic","Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;min-height:100%}
