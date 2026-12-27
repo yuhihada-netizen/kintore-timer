@@ -45,7 +45,7 @@ export function tileDanger(v, seat, k) {
     const val = k >= 31 || k === 27 + p.wind || k === 27 + v.wind;
     const seen = 4 - left; // 自分の分も含む
     const rate = left === 0 ? 0.001 : seen >= 3 ? 0.008 : seen === 2 ? 0.03 : val ? 0.075 : 0.05;
-    return { rate: rate * dora, tag: seen >= 3 ? "ほぼ安全" : seen === 2 ? "字牌2枚見え" : "生牌に近い字牌", note: `見えている枚数は${seen}枚` };
+    return { rate: rate * dora, tag: seen >= 3 ? "ほぼ安全" : seen === 2 ? "字牌2枚見え" : "生牌に近い字牌", note: `すでに${seen}枚見えている牌` };
   }
   const n = numOf(k), base = k - n + 1;
   const has = (m) => m >= 1 && m <= 9 && own.has(base + m - 1);
@@ -96,7 +96,7 @@ function winRate(s, u, T, un, sp, ronX, live, nextU) {
   for (let t = 0; t < T; t++) {
     const ns = new Array(s + 2).fill(0);
     for (let i = 0; i <= s; i++) {
-      const p = Math.min(0.9, (us[i] / Math.max(20, un - t * 3)) * (i === 0 ? ronX : sp));
+      const p = Math.min(0.9, (us[i] / Math.max(20, un)) * (i === 0 ? ronX : sp));
       ns[i + 1] += st[i + 1] * (1 - p);
       if (i === 0) win += alive * st[1] * p; else ns[i] += st[i + 1] * p;
     }

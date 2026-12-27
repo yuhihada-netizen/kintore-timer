@@ -20,7 +20,7 @@ export function positionText(v, an, chosen) {
   L.push(`# 盤面`, `${roundName(v)}、残り${v.remaining}枚、${v.length === "east" ? "東風戦" : "半荘戦"}${v.isLast ? "(最後の局)" : ""}、供託リーチ棒${v.sticks}本`);
   L.push(`ドラ表示牌 ${v.doraInd.map(kindCode).join("")} → ドラ ${v.doraInd.map((k) => kindCode(doraOf(k))).join("")}`);
   L.push(`自分は${windName(me.wind)}家${me.wind === 0 ? "(親)" : ""}、${v.scores[v.seat]}点、${rankOf(v)}位`);
-  L.push(`自分の手牌 ${T(v.hand)}${v.drawn !== null ? `(引いた牌 ${tileCode(v.drawn)})` : ""}`);
+  L.push(`自分の手牌 ${T(v.hand)}${v.drawn !== null ? `(このうち引いた牌は ${tileCode(v.drawn)})` : ""}`);
   for (let i = 0; i < 4; i++) {
     const p = v.players[(v.seat + i) % 4], nm = relName(p.seat, v.seat);
     const riv = p.river.map((r) => tileCode(r.tile) + (r.riichi ? "(リーチ宣言)" : "") + (r.called !== null ? "(鳴かれた)" : "") + (r.tsumogiri && i ? "'" : "")).join("");

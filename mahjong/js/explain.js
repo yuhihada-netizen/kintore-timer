@@ -16,7 +16,9 @@ export function explain(v, an, action) {
   else if (ba.t === "kyuushu") add("么九牌(1・9・字牌)が9種類以上あり、上がりまで遠い手です。流してやり直すほうが得です。");
   else if (best.kan) add(best.kanOk ? "手の進み方を落とさずに、ドラが1枚増えます。今は強い攻めを見せている相手もいません。" : "待ちが変わらず、ドラが増えるカンです。", [ba.t === "ankan" ? ba.kind : kindOf(ba.tile)]);
   else if (v.phase === "discard") {
-    const k = kindOf(ba.tile), e = best.e, d = best.danger;
+    const k = kindOf(ba.tile), e = best.e, d = { ...best.danger }, main = an.ctx.strong[0];
+    // 誰にも当たりにくい牌なら、一番警戒する相手について説明する
+    if (d.worst && main && d.worst.rate <= 0.01) d.worst = { ...tileDanger(v, main.seat, k), seat: main.seat };
     if (an.mode === "defend") {
       if (d.worst) add(d.worst.rate <= 0.01 ? `${kindName(k)}は${d.worst.note}なので、${relName(d.worst.seat, v.seat)}にはほぼ当たりません。` : `手の中では${kindName(k)}が一番当たりにくい牌です(${d.worst.tag})。`, [k], { seat: d.worst.seat, kinds: [k, ...sujiOf(k)] });
       add(`自分の手は${shName(e.shanten)}。上がれる見込みは約${pct(e.win)}%で、危険な牌を切ってまで進める価値が足りません。`);

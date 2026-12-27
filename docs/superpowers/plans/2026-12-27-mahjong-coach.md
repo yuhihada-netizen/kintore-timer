@@ -23,10 +23,10 @@
 - AI text containing HTML: shown as text.
 
 ## Tasks
-- [ ] 1. `tiles.js`, `shanten.js` (`shanten(counts, melds)`, `ukeire(counts, melds, remaining)`, `waits(counts, melds)`); tests on known hands
-- [ ] 2. `score.js` (`scoreWin(ctx) -> {yaku, han, fu, base, points}|null`); tests on known hands
-- [ ] 3. `game.js` (`newGame`, `newHand`, `apply`, `legal`, `nextHand`, `replay`) and `view.js` (`viewOf`)
-- [ ] 4. `advisor.js` (`analyze(view, opts)`, `explain(view, analysis, action)`), `bot.js` (`decide(view, level)`); simulation test: 136 tiles, score sum, termination; leak test: shuffling hidden tiles leaves output unchanged
-- [ ] 5. `ai.js` (`positionText`, `ask`), vendored SDK; prompt leak tests, error messages
-- [ ] 6. `tileart.js`, `ui.js`, `index.html`, `style.css`, `sw.js`, manifest: play, advice, question, look-back, review, settings
-- [ ] 7. Playwright run of a full game and review at phone size; README link
+- [x] 1. `tiles.js`, `shanten.js` (`shanten(counts, melds)`, `ukeire(counts, melds, remaining)`, `waits(counts, melds)`); tests on known hands
+- [x] 2. `score.js` (`scoreWin(ctx) -> {yaku, han, fu, base, points}|null`); tests on known hands
+- [x] 3. `game.js` (`newGame`, `newHand`, `apply`, `legal`, `nextHand`, `replay`) and `view.js` (`viewOf`)
+- [x] 4. `advisor.js` (`analyze(view, opts)`, `explain(view, analysis, action)`), `bot.js` (`decide(view, level)`); simulation test: 136 tiles, score sum, termination; leak test: shuffling hidden tiles leaves output unchanged
+- [x] 5. `ai.js` (`positionText`, `ask`), vendored SDK; prompt leak tests, error messages
+- [x] 6. `tileart.js`, `ui.js`, `index.html`, `style.css`, `sw.js`, manifest: play, advice, question, look-back, review, settings
+- [x] 7. Playwright run of a full game and review at phone size; README link
