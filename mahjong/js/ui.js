@@ -67,7 +67,8 @@ function handRow(v, { x, choice, canPlay, showDanger, an }) {
     let lab = set.names ? tileName(id) : "", lc = "";
     if (showDanger && an.ctx.strong.length) { const d = dangerOf(v, an.ctx.threats, kindOf(id)); if (d.label) { lab = d.label; lc = { 安全: "g", 注意: "w", 危険: "d" }[d.label]; } }
     const cls = [id === v.drawn && "drawn", U.sel === id && "sel", mine && !pen && "mychoice", canPlay && !same.has(id) && "off"].filter(Boolean).join(" ");
-    if (id === v.drawn) lab = "引 " + (lab || tileName(id));
+    if (canPlay && U.sel === id) { lab = "もう一度"; lc = "again"; }
+    else if (id === v.drawn) lab = "引 " + (lab || tileName(id));
     return `<button type="button" class="${cls}" data-tile="${id}" ${canPlay && same.has(id) ? "" : "disabled"} aria-label="${tileName(id)}${pen ? " おすすめ" : ""}${mine ? " 選んだ牌" : ""}">${ti(id)}${pen ? PEN : ""}${lab ? `<small class="${lc}">${lab}</small>` : ""}</button>`;
   }).join("")}</div></div>`;
 }
@@ -171,10 +172,8 @@ function actions() {
   if (U.v.phase === "react") { say = `${relName(U.v.pending.from)}が ${ti(U.v.pending.tile)} を${U.v.pending.kind === "kakan" ? "加えてカン" : "捨てました"}`; b.push(`<button data-opt="${o.findIndex((a) => a.a === "pass")}">スキップ</button>`); }
   if (o.some((a) => a.riichi)) b.push(`<button data-act="riichi" aria-pressed="${!!U.riichi}">${U.riichi ? "リーチをやめる" : "リーチ"}</button>`);
   if (U.riichi) say = "リーチして切る牌を選んでください";
-  if (U.sel !== null && U.sel !== undefined) b.push(`<button class="main" data-act="cut">${U.riichi ? "リーチして" : ""}${ti(U.sel)} を切る</button>`);
-  else if (U.v.phase === "discard" && !say) say = "切る牌を選んでください";
-  b.push(`<button class="plain" data-act="hint">ヒント</button><button class="plain" data-act="ask">質問</button>`);
-  if (steps(cur()).length) b.push(`<button class="plain" data-act="lookback">1手前を見る</button>`);
+  if (U.v.phase === "discard") b.unshift(U.sel !== null && U.sel !== undefined ? `<button class="main cut" data-act="cut">${U.riichi ? "リーチして" : ""}${ti(U.sel)} を切る</button>` : '<button class="cut" disabled>上の牌を押して選ぶ</button>');
+  b.push(`<button class="sub" data-act="hint">ヒント</button><button class="sub" data-act="ask">質問</button>`);
   return `<div class="acts">${say ? `<p class="say">${say}</p>` : ""}${b.join("")}</div>`;
 }
 function playScreen() {
@@ -182,7 +181,7 @@ function playScreen() {
   const v = U.v, mine = v.options.length > 1, x = U.choice ? U.x : U.hint ? explain(v, analysis(), analysis().best.action) : null;
   const hl = x ? [...x.reasons, ...(U.choice ? x.mine : [])].map((r) => r.hl) : [];
   return `<div class="play">${top(v, '<button data-act="home">中断</button>')}${mat(v, hl)}${handRow(v, { x, choice: U.choice, canPlay: mine && !U.choice && v.phase === "discard", showDanger: !!x, an: x && analysis() })}${actions()}
-  ${x || U.asking ? `<div class="paper">${x ? paper(v, analysis(), x, U.choice) : ""}${U.asking ? chat() : `<div class="btns"><button data-act="more">もっと詳しく(AI)</button><button data-act="ask">この盤面に質問</button>${steps(cur()).length ? '<button data-act="lookback">1手前を見る</button>' : ""}</div>`}</div>` : `<div class="paper"><p class="note">${v.phase === "react" && mine ? "鳴くか、スキップするかを選ぶと、先生の答えが出ます。" : "牌を選んで切ると、ここに先生の答えと理由が出ます。迷ったら「ヒント」で先に見られます。"}</p></div>`}</div>`;
+  ${x || U.asking ? `<div class="paper">${x ? paper(v, analysis(), x, U.choice) : ""}${U.asking ? chat() : `<div class="btns"><button data-act="more">もっと詳しく(AI)</button><button data-act="ask">この盤面に質問</button>${steps(cur()).length ? '<button data-act="lookback">1手前を見る</button>' : ""}</div>`}</div>` : `<div class="paper"><p class="note">${v.phase === "react" && mine ? "鳴くか、スキップするかを選ぶと、先生の答えが出ます。" : "捨てたい牌を押して選び、同じ牌をもう一度押すか「切る」ボタンを押すと捨てられます。捨てた後、ここに先生の答えと理由が出ます。迷ったら「ヒント」で先に見られます。"}</p>${steps(cur()).length ? '<div class="btns"><button data-act="lookback">1手前を見る</button></div>' : ""}</div>`}</div>`;
 }
 
 /* ---------- 感想戦・見返し ---------- */
@@ -272,7 +271,7 @@ async function summaryAI() {
 function home() {
   const demo = [4, 5, 6, 12, 13, 27], g = db.current;
   return `<div class="page"><div class="hero"><h1>麻雀コーチ</h1><div class="demo">${demo.map((k, i) => `<span>${tk(k)}${i === 5 ? PEN : ""}</span>`).join("")}</div><p>1打ごとに、切る牌とその理由、大きな考え方を先生が教えます。</p></div>
-  <div class="stack">${U.confirm ? '<p>途中の対局を終わりにして、新しく始めますか？ 途中の対局は残りません。</p><button class="main" data-act="newyes">新しく始める</button><button data-act="home">やめる</button>' : g ? '<button class="main" data-act="resume">対局を続ける</button><button data-act="new">新しく対局を始める</button>' : '<button class="main" data-act="new">対局を始める</button>'}<button data-act="settings">設定</button><button data-act="rules">このアプリのルールと言葉</button></div>
+  <div class="stack">${U.confirm ? '<p>途中の対局を終わりにして、新しく始めますか？ 途中の対局は残りません。</p><button class="main" data-act="newyes">新しく始める</button><button data-act="home">やめる</button>' : g ? '<button class="main" data-act="resume">対局を続ける</button><button data-act="new">新しく対局を始める</button>' : '<button class="main" data-act="new">対局を始める</button>'}<button data-act="settings">設定</button><button data-act="rules">遊び方・ルール・言葉</button></div>
   <h2>感想戦</h2><div class="games">${db.games.length ? db.games.map((x, i) => `<button data-game="${i}"><span>${new Date(x.date).toLocaleDateString("ja-JP", { month: "long", day: "numeric" })} ${x.length === "east" ? "東風戦" : "半荘戦"}</span><b>${x.final.rank.indexOf(0) + 1}位 ${x.final.scores[0]}点</b></button>`).join("") : "<p>対局が終わると、ここから1手ずつ見返せます。</p>"}</div>${ART ? `<p class="note">${cloud.status === "on" ? "対局の記録は、あなた専用の場所に保存しています。別の端末でも続きから打てます。" : "今は、対局の記録をこの端末にだけ保存しています。"}</p><claude-share></claude-share>` : ""}</div>`;
 }
 const sel = (id, name, opts) => `<label class="f" for="${id}">${name}<select id="${id}" data-set="${id}">${opts.map(([v, n]) => `<option value="${v}" ${set[id] === v ? "selected" : ""}>${n}</option>`).join("")}</select></label>`;
@@ -286,7 +285,7 @@ function settings() {
   ${sel("model", "AIモデル", MODELS)}${ck("autoAI", "毎回、AIの詳しい説明も自動で出す")}<p class="note">質問すると、盤面と質問の内容がAnthropicに送られます。</p>`}
   <div class="btns"><button data-act="home">最初の画面へ</button></div></div>`;
 }
-const rules = () => `<div class="page"><h1>ルールと言葉</h1><h2>ルール</h2><p>4人麻雀、25,000点持ち。赤ドラは各種1枚、喰いタンと後付けはあり、一発と裏ドラもあります。</p><ul><li>2人以上が同時にロンした時は、全員が上がりになります。</li><li>誰かの点数が0点を下回ると、対局が終わります。</li><li>最後の局で親が上がるかテンパイで1位なら終わり、1位でなければ続きます。延長戦はありません。</li><li>カンのドラは、どのカンでもすぐに増えます。</li><li>途中で流れるのは九種九牌だけです。流し満貫はありません。</li><li>鳴いてすぐ同じ牌や、同じ並びの反対側の牌は切れません(喰い替え禁止)。</li></ul>
+const rules = () => `<div class="page"><h1>遊び方と言葉</h1><h2>牌の捨て方</h2><ol><li>捨てたい牌を押します。牌が少し浮き上がります。</li><li>同じ牌をもう一度押すか、下の赤い「切る」ボタンを押すと捨てられます。</li><li>選び直す時は、別の牌を押します。</li></ol><p>先生の答えを読んだら、「次へ」で進みます。</p><h2>ルール</h2><p>4人麻雀、25,000点持ち。赤ドラは各種1枚、喰いタンと後付けはあり、一発と裏ドラもあります。</p><ul><li>2人以上が同時にロンした時は、全員が上がりになります。</li><li>誰かの点数が0点を下回ると、対局が終わります。</li><li>最後の局で親が上がるかテンパイで1位なら終わり、1位でなければ続きます。延長戦はありません。</li><li>カンのドラは、どのカンでもすぐに増えます。</li><li>途中で流れるのは九種九牌だけです。流し満貫はありません。</li><li>鳴いてすぐ同じ牌や、同じ並びの反対側の牌は切れません(喰い替え禁止)。</li></ul>
 <h2>よく出る言葉</h2><table>${[["テンパイ", "あと1枚で上がれる形"], ["シャンテン", "テンパイまでに必要な枚数。1シャンテンなら、あと1枚でテンパイ"], ["現物", "その相手が捨てた牌。その相手にはロンされない"], ["スジ", "相手が捨てた牌から3つ離れた牌。両側で待つ形には当たらないので、比較的安全"], ["役牌", "3枚そろえるだけで役になる字牌(白・發・中、場の風、自分の風)"], ["フリテン", "自分の待ち牌を自分で捨てている状態。ロンできず、ツモでしか上がれない"], ["オーラス", "最後の局"]].map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join("")}</table>
 <h2>先生の助言について</h2><p>助言は、上がりの見込み・点数・危険度を簡単なモデルで計算した目安です。いつも最善とは限りません。AIの説明も間違うことがあるので、数字は画面の計算結果を優先してください。</p><div class="btns"><button data-act="home">最初の画面へ</button></div></div>`;
 
