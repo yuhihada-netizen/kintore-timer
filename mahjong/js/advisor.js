@@ -45,7 +45,7 @@ export function tileDanger(v, seat, k) {
     const val = k >= 31 || k === 27 + p.wind || k === 27 + v.wind;
     const seen = 4 - left; // 自分の分も含む
     const rate = left === 0 ? 0.001 : seen >= 3 ? 0.008 : seen === 2 ? 0.03 : val ? 0.075 : 0.05;
-    return { rate: rate * dora, tag: seen >= 3 ? "ほぼ安全" : seen === 2 ? "字牌2枚見え" : "生牌に近い字牌", note: `すでに${seen}枚見えている牌` };
+    return { rate: rate * dora, tag: seen >= 3 ? "ほぼ安全" : seen === 2 ? "2枚見えている字牌" : "あまり見えていない字牌", note: `すでに${seen}枚見えている牌` };
   }
   const n = numOf(k), base = k - n + 1;
   const has = (m) => m >= 1 && m <= 9 && own.has(base + m - 1);
@@ -59,6 +59,7 @@ export function tileDanger(v, seat, k) {
   if (!sides) { rate = n === 1 || n === 9 ? 0.02 : n === 2 || n === 8 ? 0.035 : 0.045; tag = byWall ? "壁で両面なし" : "スジ"; }
   else if (sides === 2) { rate = 0.13; tag = "無スジ(真ん中)"; }
   else { rate = n === 1 || n === 9 ? 0.055 : n === 2 || n === 8 ? 0.07 : 0.09; tag = n >= 4 && n <= 6 ? "片スジ" : "無スジ"; }
+  if (dora > 1) tag += "だがドラ";
   return { rate: rate * dora, tag, note: tag };
 }
 function passedAfterRiichi(v, seat) {
@@ -319,7 +320,7 @@ export function grade(an, action) {
   if (!o || o === an.best) return { level: "best", loss: 0 };
   const loss = Math.min(20000, an.best.ev - o.ev);
   const tol = Math.max(90, 0.05 * Math.min(5000, Math.abs(an.best.ev)));
-  return { level: loss <= tol ? "even" : loss <= Math.max(450, tol * 3) ? "close" : "miss", loss: Math.round(loss) };
+  return { level: loss <= tol ? "even" : loss <= Math.max(200, Math.min(450, 0.3 * Math.abs(an.best.ev))) ? "close" : "miss", loss: Math.round(loss) };
 }
 export function actionName(a, v) {
   if (a.t === "discard") return (a.riichi ? "リーチして " : "") + tileName(a.tile) + (a.riichi ? " を切る" : "");

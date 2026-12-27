@@ -49,7 +49,7 @@ button:disabled{opacity:.45;cursor:default}
 .stick{position:absolute;bottom:18%;left:24%;width:52%;height:1.5cqw;border-radius:1cqw;background:#fff}
 .stick::after{content:"";position:absolute;left:47%;top:20%;width:6%;height:60%;border-radius:50%;background:var(--red)}
 .seatname{position:absolute;font-size:12px;color:#d7e6ee;background:rgba(18,58,82,.75);padding:0 6px;border-radius:4px;line-height:1.7;white-space:nowrap}
-.n1,.n3{writing-mode:vertical-rl;padding:6px 0;top:50%;translate:0 -50%}.n1{right:2px}.n3{left:2px}.n2{left:50%;top:2px;translate:-50% 0}
+.n1,.n3{width:20px;height:46px;padding:3px 0;white-space:normal;text-align:center;word-break:break-all;top:50%;translate:0 -50%}.n1{right:2px}.n3{left:2px}.n2{left:50%;top:2px;translate:-50% 0}
 /* 手牌 */
 .handbox{background:var(--mat2);padding:14px 10px 24px}
 .hand{display:grid;grid-template-columns:repeat(7,1fr);gap:22px 4px;max-width:440px;margin:auto}
