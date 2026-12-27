@@ -41,12 +41,22 @@ let upright = false; // 文字を打つ間だけ縦に戻す
 function layout() {
   const w = innerWidth, h = innerHeight, c = document.documentElement.classList, was = c.contains("land"), wasRot = c.contains("rot");
   const game = U.screen === "play" || U.screen === "review";
-  const rot = game && set.land && !upright && h > w && w < 700, land = rot || (game && w > h && h <= 560);
+  const rot = game && set.land && !upright && h > w && w < 700, side = !/^portrait/.test(screen.orientation?.type || ""), // 縦持ちでキーボードが出ただけの時は横とみなさない
+    land = rot || (game && side && w > h && h <= 560);
   c.toggle("rot", rot); c.toggle("land", land);
   const st = document.documentElement.style; st.setProperty("--W", (rot ? h : w) + "px"); st.setProperty("--H", (rot ? w : h) + "px");
   return was !== land || wasRot !== rot;
 }
-const toTop = () => { window.scrollTo({ top: 0 }); app.scrollTop = 0; const e = document.querySelector(".land .paper"); if (e) e.scrollTop = 0; };
+// 先生の紙だけが動く並べ方なら紙を、そうでなければ null(ページ全体が動く)
+const box = () => { const p = document.querySelector(".paper"); return p && /auto|scroll/.test(getComputedStyle(p).overflowY) ? p : null; };
+const toTop = () => { window.scrollTo(0, 0); app.scrollTop = 0; const p = box(); if (p) p.scrollTop = 0; };
+// 盤面を動かさずに、e が見える所まで送る
+function reveal(e) {
+  if (!e) return;
+  const p = box(), r = e.getBoundingClientRect();
+  if (!p) return window.scrollTo(0, scrollY + r.top - 10);
+  const q = p.getBoundingClientRect(); p.scrollTop += (document.documentElement.classList.contains("rot") ? q.right - r.right : r.top - q.top) - 10;
+}
 const rotBtn = () => `<button class="rotb" data-act="rotate" aria-label="${set.land ? "縦画面にする" : "横画面にする"}">${set.land ? "縦" : "横"}</button>`;
 
 /* ---------- 盤面 ---------- */
@@ -271,7 +281,7 @@ async function talk(g, key, list, msg) {
   persist(); if (U === owner) { keepDraft(); render(); }
 }
 const keepDraft = () => { const e = $("qtext"); if (e) U.draft = e.value; };
-const scrollChat = () => $("chat")?.scrollIntoView({ block: "start", behavior: "smooth" });
+const scrollChat = () => reveal([...document.querySelectorAll("#msgs .q")].pop() || $("chat"));
 async function summaryAI() {
   if (!canAsk()) return toast(ART ? "ここではClaudeに質問できません。" : "設定でAPIキーを入れると使えます。");
   if (U.busy) return;
@@ -305,12 +315,14 @@ const rules = () => `<div class="page"><h1>遊び方と言葉</h1><h2>牌の捨�
 
 let lastKey = "";
 function render() {
-  layout();
-  const key = U.screen + (U.done || U.home || !U.v ? "" : chatKey() + !!U.choice), keep = key === lastKey ? document.querySelector(".land .paper")?.scrollTop : 0;
+  const p = box(), at = p ? p.scrollTop : scrollY; layout();
+  const key = U.screen + (U.done || U.home || !U.v ? "" : chatKey() + !!U.choice), same = key === lastKey;
   lastKey = key; app.innerHTML = ({ home, settings, rules, play: playScreen, review: reviewScreen })[U.screen]();
-  const e = keep && document.querySelector(".land .paper"); if (e) e.scrollTop = keep;
+  if (!same) return;
+  const q = box(); // 同じ場面の描き直しなら、読んでいた位置に戻す
+  if (!!q !== !!p) { if (document.querySelector("#msgs > *")) scrollChat(); } else if (q) q.scrollTop = at; else window.scrollTo(0, at);
 }
-addEventListener("resize", () => { if (layout() && document.activeElement?.id !== "qtext") { keepDraft(); render(); } });
+addEventListener("resize", () => { if (document.activeElement?.id !== "qtext" && layout()) { keepDraft(); render(); } });
 // 横に回している時は、文字を打つ間だけ縦に戻す
 app.addEventListener("focusin", (e) => { if (e.target.id === "qtext" && document.documentElement.classList.contains("rot")) { upright = true; layout(); e.target.scrollIntoView({ block: "center" }); } });
 function show(screen) { run++; U = { screen }; render(); toTop(); }
@@ -325,7 +337,7 @@ const ACT = {
   riichi: () => { U.riichi = !U.riichi; U.sel = null; render(); },
   cut: () => { const a = U.v.options.find((o) => o.t === "discard" && o.tile === U.sel && !!o.riichi === !!U.riichi); if (a) choose(a); },
   rotate: () => { set.land = !set.land; persist(); keepDraft(); render(); toTop(); },
-  hint: () => { U.hint = !U.hint; render(); if (U.hint) document.querySelector(".paper")?.scrollIntoView({ block: "nearest", behavior: "smooth" }); },
+  hint: () => { U.hint = !U.hint; render(); },
   ask: () => { U.asking = true; render(); scrollChat(); },
   more: () => question("この場面の考え方を、くわしく教えてください。"),
   next, nexthand: resume, send: () => question($("qtext").value), stop: () => abort?.abort(),
