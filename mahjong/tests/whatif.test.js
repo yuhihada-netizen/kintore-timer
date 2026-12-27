@@ -6,7 +6,7 @@ import { analyze } from "../js/advisor.js";
 import { explain } from "../js/explain.js";
 import { rivals } from "../js/rivals.js";
 import { decide } from "../js/bot.js";
-import { build, whatIf, parseTiles } from "../js/whatif.js";
+import { TOOL, build, whatIf, parseTiles } from "../js/whatif.js";
 import { positionText, ask, askClaude, makeCalc } from "../js/ai.js";
 import { note } from "../js/review.js";
 import { kindOf, kindsToIds, parseKinds, kindName, tileCode, isRed } from "../js/tiles.js";
@@ -67,7 +67,7 @@ test("引いたら・切ったら・入れ替えたら", () => {
 test("リーチ・点数・ドラ・局・残り枚数を変えられる", () => {
   const s = setup("147m258p369s東南9p1s5m", { rivers: { 2: "9p1s北西" }, remaining: 28 });
   assert.notEqual(analyze(viewOf(s, 0)).mode, "defend");
-  const a = build(s, G, { opponents: [{ seat: "対面", riichi: true, add_discards: "4m" }], scores: { あなた: 1000, 上家: 49000 }, dora: ["5m"], round: "東4局", my_wind: "東", remaining: 20 });
+  const a = build(s, G, { opponents: [{ seat: "対面", riichi: true, add_discards: "4m" }], scores: [{ seat: "あなた", points: 1000 }, { seat: "上家", points: 49000 }], dora: ["5m"], round: "東4局", my_wind: "東", remaining: 20 });
   assert.equal(a.an.mode, "defend"); assert.ok(a.v.players[2].river.some((r) => tileCode(r.tile) === "[4m]"));
   assert.equal(a.v.scores[0], 1000); assert.equal(a.v.remaining, 20); assert.ok(a.v.isLast); assert.equal(a.v.players[0].wind, 0); assert.match(positionText(a.v, a.an), /ドラ \[5m\]/);
   const r = setup("234m567m34p567s99s西", { rivers: { 2: "9p1s北西" }, riichi: [2] }); assert.ok(!build(r, G, { opponents: [{ seat: "対面", riichi: false }] }).an.ctx.strong.length);
@@ -78,7 +78,7 @@ test("相手が捨てたら鳴くか、鳴いた形、起こらない仮定", ()
   assert.match(calc(s, { discard: "北", offered: { tile: "1p", from: "対面" } }).text, /鳴くことも上がることもできません/);
   const m = build(s, G, { hand: "23m34p567s99s西北", my_melds: [{ type: "pon", tiles: "白白白" }] }); assert.equal(m.v.players[0].melds.length, 1);
   assert.match(calc(s, { hand: "11111m567m34p567s9s" }).text, /使い切って/); assert.match(calc(s, { hand: "123m" }).text, /枚分/);
-  for (const junk of [null, "x", { hand: 5 }, { opponents: [{ seat: "誰か" }] }, { scores: { あなた: "多い" } }, { round: "西1局" }, { dora: [] }]) assert.doesNotThrow(() => whatIf(s, G, junk, positionText));
+  for (const junk of [null, "x", { hand: 5 }, { opponents: [{ seat: "誰か" }] }, { scores: [{ seat: "あなた", points: "多い" }] }, { scores: { あなた: 1 } }, { round: "西1局" }, { dora: [] }]) assert.doesNotThrow(() => whatIf(s, G, junk, positionText));
 });
 test("相手の手牌や山を混ぜても、もしもの答えは変わらない", () => {
   let n = 0; const rnd = rng(5);
@@ -101,4 +101,18 @@ test("AIが道具を呼ぶと計算結果を返し、回数に上限がある", 
   assert.match(sent[1].messages.at(-1).content[0].content, /1\. ツモ/); assert.equal(sent[1].messages.at(-1).content[0].is_error, false);
   let out = []; const q = await askClaude(async (m, o) => { for (let i = 0; i < 10; i++) out.push(await o.tools[0].execute(input)); return { text: "答え" }; }, { messages: [], calc: makeCalc(s, G) });
   assert.ok(q.ok); assert.match(out[7], /ツモ/); assert.match(out[9], /上限/);
+});
+test("道具の説明は、AIの受け口の決まりを守っている", () => {
+  (function walk(s) { for (const [k, x] of Object.entries(s.properties || {})) { assert.match(k, /^[a-zA-Z0-9_.-]{1,64}$/); walk(x); } if (s.items) walk(s.items); })(TOOL.inputSchema);
+  assert.match(TOOL.name, /^[a-zA-Z0-9_-]{1,128}$/);
+  assert.ok(Buffer.byteLength(JSON.stringify(TOOL.inputSchema)) <= 4096); assert.ok(Buffer.byteLength(TOOL.description) <= 1024);
+});
+test("道具が断られたら、次の質問は道具なしで送り、失敗の種類も伝える", async () => {
+  const calc = () => ({ ok: true, text: "" }), sent = [];
+  const sample = async (m, o) => { sent.push([m, o]); if (o.tools) throw { code: "invalid_request" }; return { text: "答え" }; };
+  const a = await askClaude(sample, { messages: [{ role: "user", content: "q" }], calc }); assert.ok(!a.ok); assert.match(a.text, /もう一度送る/); assert.match(a.text, /invalid_request/);
+  const b = await askClaude(sample, { messages: [{ role: "user", content: "q" }], calc }); assert.ok(b.ok); assert.match(sent[1][0].map((x) => x.content).join(), /今は道具を使えない/);
+  const old = Object.assign(async (m, o) => { assert.ok(!o.tools); return { text: "答え" }; }, { limits: async () => ({ maxPromptBytes: 1 }) });
+  assert.ok((await askClaude(old, { messages: [{ role: "user", content: "q" }], calc })).ok);
+  assert.match((await askClaude(async () => { throw { code: "upstream_error" }; }, { messages: [] })).text, /upstream_error/);
 });

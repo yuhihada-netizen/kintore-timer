@@ -92,12 +92,18 @@ export const makeCalc = (state, game, onCalc) => (input) => {
   if (r.ok) onCalc?.(String(input.label || "条件を変えた盤面").slice(0, 60));
   return r;
 };
+const refusedTools = new WeakSet(); // 道具付きの質問が受け付けられなかった相手。次からは道具なしで聞く
+const NO_TOOL = "(今は道具を使えない。仮定の質問には、計算ではなく自分の見立てだと断ったうえで答える)";
 export async function askClaude(sample, { messages, onText, signal, calc }) {
-  const run = calc && counted(calc);
+  const lim = calc && sample.limits ? await sample.limits().catch(() => null) : null;
+  const run = calc && !refusedTools.has(sample) && !(lim && !lim.tools) ? counted(calc) : null;
   try {
-    const r = await sample([{ role: "user", content: SYSTEM }, ...messages], { modelTier: "complex", cache: false, signal, ...(run ? { tools: [{ ...TOOL, execute: async (input) => run(input).text }] } : {}), onText: ({ text }) => onText?.(text) });
+    const r = await sample([{ role: "user", content: SYSTEM + (calc && !run ? "\n" + NO_TOOL : "") }, ...messages], { modelTier: "complex", cache: false, signal, ...(run ? { tools: [{ ...TOOL, execute: async (input) => run(input).text }] } : {}), onText: ({ text }) => onText?.(text) });
     return { ok: true, text: r.text + (r.truncated ? "\n(長くなったため、途中で終わっています)" : "") };
-  } catch (e) { return { ok: false, text: SAMPLE_ERR[e?.code] || "Claudeから答えが返りませんでした。もう一度試してください。" }; }
+  } catch (e) {
+    if (run && ["invalid_request", "tools_unavailable"].includes(e?.code)) { refusedTools.add(sample); return { ok: false, text: `「もしも」の計算を付けた質問が受け付けられませんでした。もう一度送ると、計算なしで質問します。(${e.code})` }; }
+    return { ok: false, text: SAMPLE_ERR[e?.code] || `Claudeから答えが返りませんでした。もう一度試してください。(${e?.code || "不明"})` };
+  }
 }
 // messages: [{role, content}]。onText には、それまでの全文を渡す
 export async function ask({ key, model, messages, onText, signal, calc, load = () => import("../vendor/anthropic.js") }) {

@@ -22,7 +22,8 @@ export const TOOL = {
       my_melds: { type: "array", description: "自分の鳴きを丸ごと置き換える(空の配列なら鳴いていない)。hand も合わせて渡し、手牌の枚数+鳴き1つにつき3枚が14枚(自分の番)か13枚になるようにする", items: { type: "object", required: ["type", "tiles"], properties: { type: { type: "string", enum: ["chi", "pon", "minkan", "ankan"] }, tiles } } },
       dora: { type: "array", items: { type: "string" }, description: "ドラそのもの(表示牌ではない)を置き換える。例: [\"5m\"]" },
       opponents: { type: "array", description: "相手の見えている様子を変える", items: { type: "object", required: ["seat"], properties: { seat: { type: "string", enum: SEATS.slice(1) }, riichi: { type: "boolean", description: "リーチしている・していない" }, add_discards: { ...tiles, description: "追加で捨てていたことにする牌。" + tiles.description }, add_melds: { type: "array", items: { type: "object", required: ["type", "tiles"], properties: { type: { type: "string", enum: ["chi", "pon", "minkan", "ankan"] }, tiles } } } } } },
-      scores: { type: "object", description: "点数を変える。変える人だけでよい", properties: Object.fromEntries(SEATS.map((n) => [n, { type: "number" }])) },
+      // 項目名(key)は英数字だけ。日本語にすると、質問そのものが受け付けられない
+      scores: { type: "array", description: "点数を変える。変える人だけでよい", items: { type: "object", required: ["seat", "points"], properties: { seat: { type: "string", enum: SEATS }, points: { type: "number" } } } },
       remaining: { type: "number", description: "山の残り枚数" },
       round: { type: "string", description: "局。例: 東1局、南4局" },
       my_wind: { type: "string", enum: ["東", "南", "西", "北"], description: "自分の風。東なら親" },
@@ -79,7 +80,7 @@ export function build(state, game, w) {
   for (const x of w.swap || []) { lose(single(x.from)); me.hand.push(take(single(x.to))); }
   if (w.my_wind) s.dealer = (4 - HONORS.indexOf(w.my_wind)) % 4;
   if (w.round) { const m = /^([東南])([1-4一二三四])/.exec(w.round) || bad("局は「東1局」のように書いてください"); s.wind = m[1] === "南" ? 1 : 0; s.kyoku = "一二三四".includes(m[2]) ? "一二三四".indexOf(m[2]) : +m[2] - 1; }
-  for (const [n, x] of Object.entries(w.scores || {})) { const i = SEATS.indexOf(n); if (i < 0 || !Number.isFinite(x)) bad("点数の書き方が読めません"); s.scores[i] = Math.round(x); }
+  for (const { seat: n, points: x } of w.scores || []) { const i = SEATS.indexOf(n); if (i < 0 || !Number.isFinite(x)) bad("点数の書き方が読めません"); s.scores[i] = Math.round(x); }
   if (w.remaining !== undefined) { if (!(w.remaining >= 0 && w.remaining <= 70)) bad("山の残りは0〜70枚です"); s.pos = 136 - DEAD - s.kans - Math.round(w.remaining); }
 
   if (w.discard) {
