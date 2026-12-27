@@ -1,6 +1,6 @@
 import { makeCloud } from "./cloud.js";
 const KEY = "mahjong-coach-v1";
-const DEF = { settings: { key: "", model: "claude-opus-5-6", length: "east", level: "normal", stop: "always", autoAI: false, names: true }, current: null, games: [] };
+const DEF = { settings: { key: "", model: "claude-opus-5-6", length: "east", level: "normal", stop: "always", autoAI: false, land: false, names: true }, current: null, games: [] };
 export const db = load();
 export const cloud = makeCloud(db); // アーティファクト版だけがつなぐ
 function load() {

@@ -35,6 +35,20 @@ const cur = () => db.current;
 const isReview = () => U.screen === "review";
 const pos = () => (isReview() ? { h: U.st[U.i].h, n: U.st[U.i].n } : { h: cur().hands.length - 1, n: cur().hands.at(-1).actions.length });
 
+/* ---------- 画面の向き ---------- */
+// land: 横長の並べ方 / rot: 端末が縦のままでも画面を回して横長にする
+let upright = false; // 文字を打つ間だけ縦に戻す
+function layout() {
+  const w = innerWidth, h = innerHeight, c = document.documentElement.classList, was = c.contains("land"), wasRot = c.contains("rot");
+  const game = U.screen === "play" || U.screen === "review";
+  const rot = game && set.land && !upright && h > w && w < 700, land = rot || (game && w > h && h <= 560);
+  c.toggle("rot", rot); c.toggle("land", land);
+  const st = document.documentElement.style; st.setProperty("--W", (rot ? h : w) + "px"); st.setProperty("--H", (rot ? w : h) + "px");
+  return was !== land || wasRot !== rot;
+}
+const toTop = () => { window.scrollTo({ top: 0 }); app.scrollTop = 0; const e = document.querySelector(".land .paper"); if (e) e.scrollTop = 0; };
+const rotBtn = () => `<button class="rotb" data-act="rotate" aria-label="${set.land ? "縦画面にする" : "横画面にする"}">${set.land ? "縦" : "横"}</button>`;
+
 /* ---------- 盤面 ---------- */
 function mat(v, hl = []) {
   const marks = {}; for (const h of hl) if (h) marks[h.seat] = new Set([...(marks[h.seat] || []), ...h.kinds]);
@@ -48,13 +62,13 @@ function mat(v, hl = []) {
       const rest = m.tiles.filter((t) => t !== m.called), at = [0, rest.length, 1, 0][(m.from - p.seat + 4) % 4];
       const arr = rest.map((t) => ti(t)); arr.splice(at, 0, ti(m.called, "from")); return `<span>${arr.join("")}</span>`;
     }).reverse().join("");
-    o += `<div class="seat s${i}"><div class="river">${rows.map((r) => `<div class="row">${r.join("")}</div>`).join("")}</div><div class="melds">${md}</div></div>`;
+    o += `<div class="seat s${i}"><div class="river">${rows.map((r) => `<div class="row">${r.join("")}</div>`).join("")}</div><div class="melds ${p.melds.length > 2 ? "many" : ""}">${md}</div></div>`;
   }
   const pts = [0, 1, 2, 3].map((i) => { const p = v.players[(v.seat + i) % 4]; return `<div class="pt s${i} ${v.turn === p.seat ? "on" : ""}">${p.riichi || p.riichiPending ? '<div class="stick"></div>' : ""}<span><i>${windName(p.wind)}</i>${v.scores[p.seat]}</span></div>`; }).join("");
-  return `<div class="mat">${o}<div class="mid"><div class="c"><div>残り</div><b>${v.remaining}</b></div>${pts}</div>${[1, 2, 3].map((i) => `<span class="seatname n${i}">${relName(i)}</span>`).join("")}</div>`;
+  return `<div class="mat">${o}<div class="mid"><div class="c"><div>残り</div><b>${v.remaining}</b>${v.sticks ? `<div>供託${v.sticks}本</div>` : ""}</div>${pts}</div>${[1, 2, 3].map((i) => `<span class="seatname n${i}">${relName(i)}</span>`).join("")}</div>`;
 }
 function top(v, btn) {
-  return `<div class="top"><b>${roundName(v)}</b><span class="dora">ドラ ${v.doraInd.map((k) => tk(doraOf(k))).join("")}</span>${v.sticks ? `<span>供託 ${v.sticks}本</span>` : ""}<span class="sp"></span>${btn}</div>`;
+  return `<div class="top"><b>${roundName(v).replace(/ (.+)/, "<small>$1</small>")}</b><span class="dora ${v.doraInd.length > 1 ? "multi" : ""}"><i>ドラ</i>${v.doraInd.map((k) => tk(doraOf(k))).join("")}</span><span class="sp"></span>${btn}${rotBtn()}</div>`;
 }
 function handRow(v, { x, choice, canPlay, showDanger, an }) {
   const rest = sortTiles(v.hand.filter((t) => t !== v.drawn)), ids = v.drawn !== null ? [...rest, v.drawn] : rest;
@@ -132,10 +146,10 @@ function choose(a) {
   (g.notes ||= {})[p.h + ":" + p.n] = note(an, a);
   const lv = U.x.grade.level, quiet = set.stop === "diff" && (lv === "best" || lv === "even");
   if (quiet) { toast(VERDICT[lv]); return next(); }
-  render(); window.scrollTo({ top: 0 });
+  render(); toTop();
   if (set.autoAI && canAsk()) question("この場面の考え方を、くわしく教えてください。");
 }
-function next() { const a = U.choice; if (!a) return; commit(a); persist(); window.scrollTo({ top: 0 }); loop(); }
+function next() { const a = U.choice; if (!a) return; commit(a); persist(); toTop(); loop(); }
 function finishHand() {
   const g = cur();
   if (!g.closed || g.closed !== g.hands.length) {
@@ -161,27 +175,27 @@ function resultScreen() {
 }
 function actions() {
   const o = U.v.options, b = [];
-  if (U.choice) return `<div class="acts"><button data-act="ask">質問する</button><button class="main" data-act="next">次へ</button></div>`;
-  if (!o.length || o.length === 1) return `<div class="acts"><p class="say">${o.length ? "リーチ中です" : relName(U.v.turn) + "の番です"}</p></div>`;
+  if (U.choice) return `<div class="acts nx"><button class="main cut" data-act="next">次へ</button></div>`;
+  if (!o.length || o.length === 1) return `<div class="acts wait"><p class="say">${o.length ? "リーチ中です" : relName(U.v.turn) + "の番です"}</p></div>`;
   let say = "";
   o.forEach((a, i) => {
     if (a.t === "discard" || a.a === "pass") return;
     const win = a.t === "tsumo" || a.a === "ron", nm = { tsumo: "ツモ", kyuushu: "流す", ankan: "カン", kakan: "カン" }[a.t] || { ron: "ロン", pon: "ポン", chi: "チー", kan: "カン" }[a.a];
-    b.push(`<button class="${win ? "main" : ""}" data-opt="${i}">${nm}${a.use && a.a !== "kan" ? sortTiles(a.use).map((t) => ti(t)).join("") : a.kind !== undefined ? tk(a.kind) : ""}</button>`);
+    b.push(`<button class="${win ? "main" : ""}" data-opt="${i}">${nm}${a.use && a.a !== "kan" ? `<span class="use">${sortTiles(a.use).map((t) => ti(t)).join("")}</span>` : a.kind !== undefined ? tk(a.kind) : ""}</button>`);
   });
   if (U.v.phase === "react") { say = `${relName(U.v.pending.from)}が ${ti(U.v.pending.tile)} を${U.v.pending.kind === "kakan" ? "加えてカン" : "捨てました"}`; b.push(`<button data-opt="${o.findIndex((a) => a.a === "pass")}">スキップ</button>`); }
-  if (o.some((a) => a.riichi)) b.push(`<button data-act="riichi" aria-pressed="${!!U.riichi}">${U.riichi ? "リーチをやめる" : "リーチ"}</button>`);
-  if (U.riichi) say = "リーチして切る牌を選んでください";
-  if (U.v.phase === "discard") b.unshift(U.sel !== null && U.sel !== undefined ? `<button class="main cut" data-act="cut">${U.riichi ? "リーチして" : ""}${ti(U.sel)} を切る</button>` : '<button class="cut" disabled>上の牌を押して選ぶ</button>');
-  b.push(`<button class="sub" data-act="hint">ヒント</button><button class="sub" data-act="ask">質問</button>`);
-  return `<div class="acts">${say ? `<p class="say">${say}</p>` : ""}${b.join("")}</div>`;
+  if (o.some((a) => a.riichi)) b.push(`<button data-act="riichi" aria-pressed="${!!U.riichi}">${U.riichi ? "やめる" : "リーチ"}</button>`);
+  if (U.v.phase === "discard") b.unshift(U.sel !== null && U.sel !== undefined ? `<button class="main cut" data-act="cut">${U.riichi ? "リーチして" : ""}${ti(U.sel)} を切る</button>` : `<button class="cut ${U.riichi ? "" : "idle"}" disabled>` + (U.riichi ? "リーチして切る牌を選ぶ" : "上の牌を押して選ぶ") + "</button>");
+  // 切るボタンと、鳴き・リーチの選択だけを中央に置く
+  const cut = U.v.phase === "discard" ? b.shift() : "";
+  return `<div class="acts">${cut}${say ? `<p class="say">${say}</p>` : ""}${b.length ? `<div class="picks ${cut ? "side" : b.length > 3 ? "many" : ""}">${b.join("")}</div>` : ""}</div>`;
 }
 function playScreen() {
   if (U.done) return resultScreen();
   const v = U.v, mine = v.options.length > 1, x = U.choice ? U.x : U.hint ? explain(v, analysis(), analysis().best.action) : null;
   const hl = x ? [...x.reasons, ...(U.choice ? x.mine : [])].map((r) => r.hl) : [];
-  return `<div class="play">${top(v, '<button data-act="home">中断</button>')}${mat(v, hl)}${handRow(v, { x, choice: U.choice, canPlay: mine && !U.choice && v.phase === "discard", showDanger: !!x, an: x && analysis() })}${actions()}
-  ${x || U.asking ? `<div class="paper">${x ? paper(v, analysis(), x, U.choice) : ""}${U.asking ? chat() : `<div class="btns"><button data-act="more">もっと詳しく(AI)</button><button data-act="ask">この盤面に質問</button>${steps(cur()).length ? '<button data-act="lookback">1手前を見る</button>' : ""}</div>`}</div>` : `<div class="paper"><p class="note">${v.phase === "react" && mine ? "鳴くか、スキップするかを選ぶと、先生の答えが出ます。" : "捨てたい牌を押して選び、同じ牌をもう一度押すか「切る」ボタンを押すと捨てられます。捨てた後、ここに先生の答えと理由が出ます。迷ったら「ヒント」で先に見られます。"}</p>${steps(cur()).length ? '<div class="btns"><button data-act="lookback">1手前を見る</button></div>' : ""}</div>`}</div>`;
+  return `<div class="play">${top(v, `<button data-act="hint" aria-pressed="${!!U.hint}" ${mine && !U.choice ? "" : "disabled"}>ヒント</button><button data-act="ask" ${mine ? "" : "disabled"}>質問</button><button data-act="home">中断</button>`)}${mat(v, hl)}${handRow(v, { x, choice: U.choice, canPlay: mine && !U.choice && v.phase === "discard", showDanger: !!x, an: x && analysis() })}${actions()}
+  ${x || U.asking ? `<div class="paper">${x ? paper(v, analysis(), x, U.choice) : ""}${U.asking ? chat() : `<div class="btns"><button data-act="more">もっと詳しく(AI)</button><button data-act="ask">この盤面に質問</button>${steps(cur()).length ? '<button data-act="lookback">1手前を見る</button>' : ""}</div>`}</div>` : `<div class="paper idle"><p class="note">${v.phase === "react" && mine ? "鳴くか、スキップするかを選ぶと、先生の答えが出ます。" : "捨てたい牌を押して選び、同じ牌をもう一度押すか「切る」ボタンを押すと捨てられます。捨てた後、ここに先生の答えと理由が出ます。迷ったら、上の「ヒント」で先に見られます。"}</p>${steps(cur()).length ? '<div class="btns"><button data-act="lookback">1手前を見る</button></div>' : ""}</div>`}</div>`;
 }
 
 /* ---------- 感想戦・見返し ---------- */
@@ -190,11 +204,11 @@ function startReview(g, live = false, at) {
   const st = steps(g); if (!st.length) { toast("まだ見返せる場面がありません。"); return; }
   const i = at === undefined ? (live ? st.length - 1 : -1) : at;
   U = { screen: "review", g, st, ongoing: live, i: Math.max(0, i), home: i < 0, sum: summary(g, st), reveal: false, back: live ? U : null };
-  if (!U.home) go(U.i); else { render(); window.scrollTo({ top: 0 }); }
+  if (!U.home) go(U.i); else { render(); toTop(); }
 }
 function go(i) {
   U.i = Math.min(U.st.length - 1, Math.max(0, i)); U.home = false; U.alt = null; U.draft = "";
-  Object.assign(U, open(U.g, U.st[U.i])); render(); window.scrollTo({ top: 0 });
+  Object.assign(U, open(U.g, U.st[U.i])); render(); toTop();
 }
 const stepName = (st) => { const h = U.g.hands[st.h].init; return `${h.wind ? "南" : "東"}${h.kyoku + 1}局${h.honba ? h.honba + "本場" : ""}`; };
 function reviewHome() {
@@ -215,7 +229,7 @@ function reviewScreen() {
   const { v, an, s } = U, st = U.st[U.i], ch = U.alt || st.action, x = explain(v, an, ch), hl = [...x.reasons, ...x.mine].map((r) => r.hl);
   const canAlt = v.phase === "discard";
   const alts = v.options.map((a, i) => [a, i]).filter(([a]) => a.t !== "discard");
-  return `<div class="play">${top(v, `<button data-act="${U.ongoing ? "resume" : "revhome"}">${U.ongoing ? "対局に戻る" : "まとめへ"}</button>`)}${mat(v, hl)}
+  return `<div class="play rev">${top(v, `<button data-act="${U.ongoing ? "resume" : "revhome"}">${U.ongoing ? "対局に戻る" : "まとめへ"}</button>`)}${mat(v, hl)}
   ${U.reveal ? `<div class="reveal">${[1, 2, 3].map((i) => `<div><b>${relName(i)}</b>${sortTiles(s.players[i].hand).map((t) => ti(t)).join("")}</div>`).join("")}</div>` : ""}
   ${handRow(v, { x, choice: ch, canPlay: canAlt, showDanger: true, an })}
   <div class="acts"><div class="stepper"><button data-go="${U.i - 1}" ${U.i ? "" : "disabled"}>1手戻る</button><select id="jump" aria-label="局を選ぶ">${U.g.hands.map((h, i) => { const f = U.st.findIndex((q) => q.h === i); return f < 0 ? "" : `<option value="${f}" ${st.h === i ? "selected" : ""}>${stepName(U.st[f])}${st.h === i ? ` ${v.turnNo || 1}巡目` : ""}</option>`; }).join("")}</select><button data-go="${U.i + 1}" ${U.i < U.st.length - 1 ? "" : "disabled"}>1手進む</button></div></div>
@@ -278,7 +292,7 @@ const sel = (id, name, opts) => `<label class="f" for="${id}">${name}<select id=
 const ck = (id, name) => `<label class="ck" for="${id}"><input type="checkbox" id="${id}" data-set="${id}" ${set[id] ? "checked" : ""}>${name}</label>`;
 function settings() {
   return `<div class="page"><h1>設定</h1>${sel("length", "対局の長さ", [["east", "東風戦(短め)"], ["south", "半荘戦(長め)"]])}${sel("level", "相手の強さ", [["weak", "弱い"], ["normal", "普通"]])}<p class="note">長さと強さは、次の対局から変わります。</p>
-  ${sel("stop", "先生の答えを見せる時", [["always", "毎回"], ["diff", "おすすめと差がある時だけ"]])}${ck("names", "牌の名前を文字でも表示する")}
+  ${sel("stop", "先生の答えを見せる時", [["always", "毎回"], ["diff", "おすすめと差がある時だけ"]])}${ck("names", "牌の名前を文字でも表示する")}${ck("land", "スマホでは横画面で打つ")}<p class="note">スマホの向きを変えても画面が回らない時は、これを入れてスマホを横に持ってください。対局中の「横」ボタンでも切り替えられます。</p>
   ${ART ? `<h2>Claudeへの質問</h2>${ck("autoAI", "毎回、Claudeの詳しい説明も自動で出す")}<p class="note">質問は、あなたのClaudeの利用枠を使います。最初の質問の時に、許可を求める画面が出ます。</p>` : `<h2>AIへの質問</h2><label class="f" for="key">APIキー<input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-" value="${esc(set.key)}"></label>
   <div class="btns"><button class="main" data-act="savekey">キーを保存する</button><button data-act="delkey">キーを消す</button></div>
   <p class="note">キーはこの端末のブラウザの中だけに保存し、質問する時にAnthropicへ直接送ります。同じ場所(github.io)で公開しているあなたの他のページからも読めるため、Console(キーの管理画面)で使用額の上限を付けておくと安心です。</p>
@@ -289,11 +303,20 @@ const rules = () => `<div class="page"><h1>遊び方と言葉</h1><h2>牌の捨�
 <h2>よく出る言葉</h2><table>${[["テンパイ", "あと1枚で上がれる形"], ["シャンテン", "テンパイまでに必要な枚数。1シャンテンなら、あと1枚でテンパイ"], ["現物", "その相手が捨てた牌。その相手にはロンされない"], ["スジ", "相手が捨てた牌から3つ離れた牌。両側で待つ形には当たらないので、比較的安全"], ["役牌", "3枚そろえるだけで役になる字牌(白・發・中、場の風、自分の風)"], ["フリテン", "自分の待ち牌を自分で捨てている状態。ロンできず、ツモでしか上がれない"], ["オーラス", "最後の局"]].map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join("")}</table>
 <h2>先生の助言について</h2><p>助言は、上がりの見込み・点数・危険度を簡単なモデルで計算した目安です。いつも最善とは限りません。AIの説明も間違うことがあるので、数字は画面の計算結果を優先してください。</p><div class="btns"><button data-act="home">最初の画面へ</button></div></div>`;
 
-function render() { app.innerHTML = ({ home, settings, rules, play: playScreen, review: reviewScreen })[U.screen](); }
-function show(screen) { run++; U = { screen }; render(); window.scrollTo({ top: 0 }); }
+let lastKey = "";
+function render() {
+  layout();
+  const key = U.screen + (U.done || U.home || !U.v ? "" : chatKey() + !!U.choice), keep = key === lastKey ? document.querySelector(".land .paper")?.scrollTop : 0;
+  lastKey = key; app.innerHTML = ({ home, settings, rules, play: playScreen, review: reviewScreen })[U.screen]();
+  const e = keep && document.querySelector(".land .paper"); if (e) e.scrollTop = keep;
+}
+addEventListener("resize", () => { if (layout() && document.activeElement?.id !== "qtext") { keepDraft(); render(); } });
+// 横に回している時は、文字を打つ間だけ縦に戻す
+app.addEventListener("focusin", (e) => { if (e.target.id === "qtext" && document.documentElement.classList.contains("rot")) { upright = true; layout(); e.target.scrollIntoView({ block: "center" }); } });
+function show(screen) { run++; U = { screen }; render(); toTop(); }
 function resume() {
   if (!cur()) return show("home");
-  U = { screen: "play" }; refresh(); render(); window.scrollTo({ top: 0 }); loop();
+  U = { screen: "play" }; refresh(); render(); toTop(); loop();
 }
 const ACT = {
   home: () => show("home"), settings: () => show("settings"), rules: () => show("rules"), resume: () => (U.back ? ((U = U.back), render()) : resume()),
@@ -301,18 +324,20 @@ const ACT = {
   newyes: () => { db.current = newGame({ length: set.length, level: set.level }); persist(); resume(); },
   riichi: () => { U.riichi = !U.riichi; U.sel = null; render(); },
   cut: () => { const a = U.v.options.find((o) => o.t === "discard" && o.tile === U.sel && !!o.riichi === !!U.riichi); if (a) choose(a); },
+  rotate: () => { set.land = !set.land; persist(); keepDraft(); render(); toTop(); },
   hint: () => { U.hint = !U.hint; render(); if (U.hint) document.querySelector(".paper")?.scrollIntoView({ block: "nearest", behavior: "smooth" }); },
   ask: () => { U.asking = true; render(); scrollChat(); },
   more: () => question("この場面の考え方を、くわしく教えてください。"),
   next, nexthand: resume, send: () => question($("qtext").value), stop: () => abort?.abort(),
   copy: async () => { const t = currentText() + "\n\n# 質問\n" + ($("qtext")?.value || ""); try { await navigator.clipboard.writeText(t); toast("盤面をコピーしました。"); } catch { toast("コピーできませんでした。"); } },
-  lookback: () => startReview(U.done?.g || cur(), true), toreview: () => startReview(U.done.g), revhome: () => { U.home = true; render(); window.scrollTo({ top: 0 }); },
+  lookback: () => startReview(U.done?.g || cur(), true), toreview: () => startReview(U.done.g), revhome: () => { U.home = true; render(); toTop(); },
   reveal: () => { if (U.ongoing) return; keepDraft(); U.reveal = !U.reveal; render(); }, unalt: () => { U.alt = null; render(); }, sumai: summaryAI,
   savekey: () => { set.key = $("key").value.trim(); persist(); toast(set.key ? "キーを保存しました。" : "キーが空です。"); }, delkey: () => { set.key = ""; persist(); render(); toast("キーを消しました。"); },
 };
 app.addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b || b.disabled) return;
   const d = b.dataset;
+  if (upright && d.act !== "copy") upright = false;
   if (d.act) return ACT[d.act]();
   if (d.tile !== undefined) {
     const id = +d.tile;

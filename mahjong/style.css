@@ -22,28 +22,29 @@ button:not(:disabled):active{filter:brightness(.88)}
 .tiles{display:flex;flex-wrap:wrap;margin-top:4px}
 /* 対局画面 */
 .play{max-width:520px;margin:auto;min-height:100dvh;display:flex;flex-direction:column}
-.top{display:flex;align-items:center;gap:10px;color:#fff;padding:6px 12px;padding-top:max(6px,env(safe-area-inset-top));font-size:14px}
-.top b{font-size:18px}.top .dora{display:flex;align-items:center;gap:3px;font-size:15px}.top .sp{flex:1}
-.top button{min-height:48px;padding:4px 16px;font-size:15px;background:none;color:#fff;border-color:var(--line)}
-.mat{position:relative;width:100%;aspect-ratio:1/1;--m:max(250px,min(62vh,100dvh - 345px));max-height:var(--m);max-width:var(--m);margin:auto;container-type:inline-size;background:var(--mat);overflow:hidden}
-.seat{position:absolute;inset:0;pointer-events:none}
+.top{display:flex;align-items:center;gap:5px;color:#fff;padding:6px 12px;padding-top:max(6px,env(safe-area-inset-top));font-size:14px}
+.top b{font-size:18px;line-height:1.15;white-space:nowrap}.top b small{display:block;font-size:12px;font-weight:400}.top .dora{white-space:nowrap}.top .dora i{font-style:normal}.top .dora.multi i{display:none}.top .dora.multi{gap:1px}.top .dora.multi .t{width:1.1em}.top .dora{display:flex;align-items:center;gap:3px;font-size:15px}.top .sp{flex:1}
+.top button{min-height:48px;padding:4px 8px;min-width:46px;font-size:14px;white-space:nowrap;background:none;color:#fff;border-color:var(--line)}
+.mat{position:relative;isolation:isolate;width:100%;aspect-ratio:1/1;--m:max(250px,min(62vh,100dvh - 365px));max-height:var(--m);max-width:var(--m);margin:auto;container-type:inline-size;background:var(--mat);overflow:hidden}
+.seat{position:absolute;inset:0;pointer-events:none;z-index:1}
 .s1{transform:rotate(-90deg)}.s2{transform:rotate(180deg)}.s3{transform:rotate(90deg)}
-.river{position:absolute;left:33%;top:66.5%;font-size:4.1cqw}
-.row{display:flex;gap:.06em;margin-bottom:.16em}
-.river .t{width:1.38em;font-size:4.1cqw}
+.river{position:absolute;left:29.7%;top:70.4%;font-size:4.7cqw}
+.row{display:flex;gap:.05em;margin-bottom:.1em}
+.river .t{width:1.38em;font-size:4.7cqw}
 .river .side{transform:rotate(90deg);margin:0 .24em}
 .river .called{opacity:.38}
 .river .giri{background:#e6e3d6}
 .river .last{box-shadow:0 0 0 .1em #ffd34d,0 .13em .1em rgba(0,0,0,.35)}
 .t.hl{box-shadow:0 0 0 .13em var(--red);z-index:2}
 .melds{position:absolute;right:1%;bottom:.8%;display:flex;gap:1.4cqw;font-size:3.7cqw}
+.melds.many{font-size:2.9cqw}
 .melds>span{display:flex;gap:.05em}
 .melds .t{width:1.28em}.melds .from{transform:rotate(90deg);margin:0 .2em}
 .t.back{background:#d59a2d;box-shadow:0 .09em 0 #fff}
-.mid{position:absolute;left:33.5%;top:33.5%;width:33%;height:33%;background:var(--mat2);border-radius:6px;color:#fff}
-.mid .c{position:absolute;inset:0;display:grid;place-content:center;text-align:center;font-size:3.5cqw;line-height:1.25}
-.mid .c b{font-size:7cqw;line-height:1.1}
-.pt{position:absolute;inset:0;font-size:3.9cqw;line-height:1}
+.mid{position:absolute;left:30%;top:30%;width:40%;height:40%;background:var(--mat2);border-radius:6px;color:#fff}
+.mid .c{position:absolute;inset:0;display:grid;place-content:center;text-align:center;font-size:4.2cqw;line-height:1.25}
+.mid .c b{font-size:8.4cqw;line-height:1.1}
+.pt{position:absolute;inset:0;font-size:4.7cqw;line-height:1}
 .pt>span{position:absolute;bottom:4%;left:0;right:0;text-align:center;font-weight:700;white-space:nowrap}
 .pt i{font-style:normal;color:#ffd34d;margin-right:.35em}
 .pt.on>span{color:#ffd34d}
@@ -68,10 +69,11 @@ button:not(:disabled):active{filter:brightness(.88)}
 @keyframes pen{from{stroke-dashoffset:330}to{stroke-dashoffset:0}}
 .mychoice .t{box-shadow:0 0 0 3px #6fb2ff,0 5px 6px rgba(0,0,0,.4)}
 .acts{position:sticky;bottom:0;z-index:10;display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px;padding-bottom:max(10px,env(safe-area-inset-bottom));background:var(--mat2);border-top:1px solid var(--line);align-items:center;justify-content:center}
-.acts .main{flex:1 1 130px}
+.picks{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;width:100%}.picks.side{width:auto}.picks.many{gap:6px}.picks.many button{flex:1 1 74px;min-width:0;max-width:110px;padding:5px 2px;font-size:15px;line-height:1.3}.picks .use{white-space:nowrap}.picks.many .use{display:block}
+.picks button{flex:0 1 auto;min-width:84px;min-height:56px;padding:8px;font-size:17px;font-weight:700;white-space:nowrap}
 .acts .say{flex-basis:100%;color:#fff;font-size:14px;text-align:center;margin:0}
-.acts .cut{flex:1 1 150px;min-height:56px;padding:8px 6px;font-size:18px;font-weight:700;white-space:nowrap}.acts .cut:disabled{opacity:1;background:none;border:1px dashed #6f9db4;color:#d7e6ee;font-weight:400;font-size:15px}
-.acts .sub{flex:0 0 76px;min-height:56px;padding:10px 6px;background:none;border-color:#6f9db4;color:#fff;white-space:nowrap}
+.acts .cut{flex:0 1 220px;min-height:56px;padding:8px 6px;font-size:18px;font-weight:700;white-space:nowrap}.acts .cut:disabled{opacity:1;background:none;border:1px dashed #6f9db4;color:#d7e6ee;font-weight:400;font-size:15px}
+.top button[aria-pressed=true]{background:#fff;color:var(--ink)}
 .acts button .t{width:22px;vertical-align:-8px;margin-left:3px}
 /* 先生の紙 */
 .paper{background:var(--paper);padding:18px 16px 24px}
@@ -126,3 +128,32 @@ table{border-collapse:collapse;width:100%}td,th{padding:7px 4px;border-bottom:1p
  .hand{grid-template-columns:repeat(14,1fr);max-width:820px}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media(min-width:700px){.rotb{display:none}}
+/* 横画面(スマホを横にした時と、「横」ボタンで回した時) */
+.rot,.rot body{overflow:hidden;height:100%}
+.rot #app{position:fixed;left:0;top:0;width:var(--W);height:var(--H);transform-origin:0 0;transform:translateX(var(--H)) rotate(90deg);overflow:auto;background:var(--mat)}
+.rot .page{min-height:100%}
+.rot #toast{left:50%;top:50%;bottom:auto;transform:translate(-50%,-50%) rotate(90deg)}
+.rot .rotb{display:block}.land:not(.rot) .rotb{display:none}
+.land .play{--tw:min(calc((var(--W) - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)) / 14 - 3px),calc(var(--H)*.145));--m:calc(var(--H) - var(--tw)*1.334 - 28px);max-width:none;width:var(--W);height:var(--H);min-height:0;display:grid;grid-template-columns:96px minmax(0,1fr) auto;grid-template-rows:minmax(0,1fr) auto;overflow:hidden;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+.land .play .top{grid-area:1/1;flex-direction:column;align-items:stretch;gap:5px;padding:6px 4px 4px 8px;overflow:auto}
+.land .top b{text-align:center}.land .top .dora{justify-content:center;flex-wrap:wrap}.land .top .sp{flex:1}
+.land .top button{flex:0 1 46px;min-height:36px;padding:2px 6px;font-size:15px}
+.land .play .mat{grid-area:1/2;width:var(--m);max-width:100%;max-height:none;align-self:center;justify-self:center;margin:0}
+.land .play .handbox{grid-area:2/1/auto/-1;padding:7px 12px 19px}
+.land .hand{grid-template-columns:repeat(14,var(--tw));gap:0 3px;justify-content:center;max-width:none}
+.land .play .acts{grid-area:1/2;position:relative;align-self:end;justify-self:center;background:none;border:0;padding:0 4px 5px;flex-wrap:wrap}
+.land .acts .say{flex-basis:auto;background:rgba(18,58,82,.92);border-radius:6px;padding:4px 10px}
+.land .acts .cut,.land .picks button{min-height:48px;box-shadow:0 2px 8px rgba(0,0,0,.45)}
+.land .acts .cut{flex:0 0 auto;min-width:170px}.land .acts .cut:disabled{background:var(--mat2)}
+.land .acts .cut.idle,.land .acts.wait,.land .play .paper.idle{display:none}
+.land .picks{width:auto}
+.land .play .paper{grid-area:1/3;width:calc(var(--W)*.43);height:auto;position:static;overflow-y:auto;overscroll-behavior:contain;padding:12px 14px 18px}
+.land .play .acts.nx{grid-area:1/3;align-self:end;justify-self:stretch;background:var(--paper);padding:6px 14px;border-top:1px solid var(--rule)}.land .acts.nx .cut{flex:1;box-shadow:none}.land .play .acts.nx~.paper{margin-bottom:60px}
+.land .big{margin-left:-14px;margin-right:-14px}
+.land .play.rev{grid-template-rows:auto auto minmax(0,1fr) auto}
+.land .rev .top{grid-area:1/1/4/2}.land .play.rev .mat{grid-area:1/2/4/3}.land .play.rev .handbox{grid-area:4/1/5/-1}
+.land .play.rev .acts{grid-area:1/3;align-self:auto;width:calc(var(--W)*.43);background:var(--mat2);padding:5px 8px}
+.land .play.rev .reveal{grid-area:2/3;width:calc(var(--W)*.43);padding:3px 8px;overflow:hidden}.land .reveal div{margin:2px 0}.land .reveal .t{width:17px}
+.land .play.rev .paper{grid-area:3/3}
+.land .stepper button,.land .stepper select{min-height:44px;padding:4px 10px}
