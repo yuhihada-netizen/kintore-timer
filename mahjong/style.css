@@ -159,3 +159,24 @@ table{border-collapse:collapse;width:100%}td,th{padding:7px 4px;border-bottom:1p
 .land .play.rev .reveal{grid-area:2/3;width:calc(var(--W)*.43);padding:3px 8px;overflow:hidden}.land .reveal div{margin:2px 0}.land .reveal .t{width:17px}
 .land .play.rev .paper{grid-area:3/3}
 .land .stepper button,.land .stepper select{min-height:44px;padding:4px 10px}
+/* 対局と見返しの間は、画面全体をスライドさせない。動くのは先生の紙の中だけ */
+.game,.game body{overflow:hidden;height:100%;overscroll-behavior:none}
+.game:not(.rot) #app{position:fixed;inset:0;overflow:hidden}
+.game .top,.game .mat,.game .handbox,.game .acts,.game .handbox button,.game .acts button,.game .reveal{touch-action:pinch-zoom}
+.game .paper{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.foldb{display:none}
+@media(max-width:899px){
+ .game:not(.land) .play{--hw:calc((min(var(--W),440px) - 44px)/7);--handh:calc(var(--hw)*2.667 + 62px);--acts:calc(114px + env(safe-area-inset-bottom));height:var(--H);min-height:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto var(--acts);overflow:hidden}
+ .game:not(.land) .top{grid-area:1/1}
+ .game:not(.land) .mat{grid-area:2/1;--m:min(var(--W),520px,calc(var(--H) - 62px - env(safe-area-inset-top) - var(--handh) - var(--acts)));width:var(--m);align-self:center;justify-self:center}
+ .game:not(.land) .play:has(.reveal) .mat{--m:min(var(--W),520px,calc(var(--H) - 194px - env(safe-area-inset-top) - var(--handh) - var(--acts)))}
+ .game:not(.land) .paper{grid-area:2/1;z-index:5;overflow-y:auto;border-bottom:3px solid var(--mat2)}
+ .game:not(.land) .paper.idle{display:none}
+ .game:not(.land) .fold .paper{visibility:hidden}
+ .game:not(.land) .reveal{grid-area:3/1}
+ .game:not(.land) .handbox{grid-area:4/1}
+ .game:not(.land) .acts{grid-area:5/1;position:static;align-content:center;overflow-y:auto}
+ .game:not(.land) .foldb{display:block;background:none;color:#fff;border-color:#6f9db4;min-height:44px}
+ .game:not(.land) .nx{flex-wrap:nowrap}.game:not(.land) .nx .foldb{min-height:56px;padding:8px 14px;white-space:nowrap;flex:none}.game:not(.land) .nx .cut{flex:1 1 0;max-width:240px}
+}
+@media(min-width:900px){.game:not(.land) .play{height:100vh;min-height:0;overflow:hidden}.game:not(.land) .mat{--m:min(62vh,calc(100vh - 330px))}}
