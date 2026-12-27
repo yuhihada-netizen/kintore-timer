@@ -194,3 +194,5 @@ table{border-collapse:collapse;width:100%}td,th{padding:7px 4px;border-bottom:1p
 .pastone{border-top:1px solid var(--rule);padding:10px 0 14px}.pastone p{margin:0}
 .pastbox{border:0;padding:0}.games b{overflow-wrap:anywhere;text-align:right}
 #memo{width:100%;font-size:16px}
+.rival{background:#eef4ea;border-left:4px solid #4d8a5a;padding:10px 12px}.rival h3{margin-top:0}.rival p{margin:4px 0}.rival .why{margin:8px 0 0}
+.chat .calc{margin:-4px 0 10px}

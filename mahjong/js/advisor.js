@@ -176,6 +176,11 @@ export function evalHand(v, ids, melds, ctx, opt = {}) {
   }
   return { shanten: s, ukeire: uk.list, ukeN: uk.total, win, value, est, next, closed, info };
 }
+// テンパイの形で、待ちごとの点数。ids は打牌後の手牌
+export function waitScores(v, ids, melds, riichi) {
+  const base = (k, tsumo) => scoreWin({ concealed: [...ids, k * 4 + 1], melds, winTile: k * 4 + 1, tsumo, seatWind: v.players[v.seat].wind, roundWind: v.wind, riichi, doraInd: v.doraInd, uraInd: [] });
+  return waits(countsOf(ids), melds.length).map((k) => ({ kind: k, left: v.left[k], ron: base(k, false), tsumo: base(k, true) }));
+}
 // 1枚で持っている時の伸びしろ(真ん中ほど横に伸びる。役牌は重なると役になる)
 export function flex(v, k) {
   if (isHonor(k)) {

@@ -2,6 +2,7 @@
 import { newHand, apply, replay } from "./game.js";
 import { viewOf } from "./view.js";
 import { analyze, grade, findOption } from "./advisor.js";
+import { rivals } from "./rivals.js";
 
 export function steps(g) {
   const out = [];
@@ -36,13 +37,13 @@ export function category(an, action) {
   if (o?.e && an.best.e && (o.e.shanten > an.best.e.shanten || o.e.ukeN < an.best.e.ukeN)) return an.ctx.strong.length && o.danger.cost < an.best.danger.cost ? "fold" : "speed";
   return an.ctx.strong.length && o?.danger?.cost > an.best.danger?.cost ? "push" : "other";
 }
-export function note(an, action) {
-  const g = grade(an, action);
+export function note(v, an, action) {
+  const right = rivals(v, an)?.list.some((r) => r.o === findOption(an, action)), g = right ? { level: "both", loss: 0 } : grade(an, action);
   return { level: g.level, loss: g.loss, mode: an.mode, cat: g.level === "close" || g.level === "miss" ? category(an, action) : null };
 }
 export function summary(g, st) {
   const notes = st.map((x) => ({ ...x, ...(g.notes?.[x.h + ":" + x.n] || {}) }));
-  const good = notes.filter((n) => n.level === "best" || n.level === "even").length;
+  const good = notes.filter((n) => ["best", "both", "even"].includes(n.level)).length;
   const cats = {};
   for (const n of notes) if (n.cat) { cats[n.cat] ??= { count: 0, loss: 0 }; cats[n.cat].count++; cats[n.cat].loss += Math.min(n.loss, 3000); }
   const worst = Object.entries(cats).sort((a, b) => b[1].loss - a[1].loss)[0]?.[0] || null;

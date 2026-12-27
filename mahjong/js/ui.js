@@ -4,7 +4,7 @@ import { viewOf, roundName, windName, relName } from "./view.js";
 import { analyze, sameAction, actionName, dangerOf, findOption } from "./advisor.js";
 import { explain } from "./explain.js";
 import { decide } from "./bot.js";
-import { positionText, revealText, ask, askClaude, MODELS } from "./ai.js";
+import { positionText, revealText, ask, askClaude, makeCalc, MODELS } from "./ai.js";
 import { sprite, art } from "./tileart.js";
 import { db, save, cloud } from "./store.js";
 import { steps, open, note, summary, CATS } from "./review.js";
@@ -86,37 +86,41 @@ function top(v, btn) {
 }
 function handRow(v, { x, choice, canPlay, showDanger, an }) {
   const rest = sortTiles(v.hand.filter((t) => t !== v.drawn)), ids = v.drawn !== null ? [...rest, v.drawn] : rest;
-  const bk = x && x.best.t === "discard" ? x.best.tile : null;
+  // 正解が2つ以上ある時は、どれにも丸を付ける
+  const bks = !x ? [] : (x.rivals ? x.rivals.list.map((r) => r.o.action) : [x.best]).filter((a) => a.t === "discard").map((a) => a.tile);
   const mark = (id, a) => a !== null && a !== undefined && kindOf(id) === kindOf(a) && isRed(id) === isRed(a);
-  let penned = false, chosen = false;
+  const penned = new Set(); let chosen = false;
   const same = new Set(v.options.filter((o) => o.t === "discard" && (!U.riichi || o.riichi)).map((o) => o.tile));
   return `<div class="handbox"><div class="hand">${ids.map((id) => {
-    const pen = !penned && mark(id, bk) && (penned = true), mine = !chosen && choice?.t === "discard" && mark(id, choice.tile) && (chosen = true);
+    const hit = bks.find((b) => !penned.has(b) && mark(id, b)), pen = hit !== undefined && !!penned.add(hit), mine = !chosen && choice?.t === "discard" && mark(id, choice.tile) && (chosen = true);
     let lab = set.names ? tileName(id) : "", lc = "";
     if (showDanger && an.ctx.strong.length) { const d = dangerOf(v, an.ctx.threats, kindOf(id)); if (d.label) { lab = d.label; lc = { 安全: "g", 注意: "w", 危険: "d" }[d.label]; } }
     const cls = [id === v.drawn && "drawn", U.sel === id && "sel", mine && !pen && "mychoice", canPlay && !same.has(id) && "off"].filter(Boolean).join(" ");
     if (canPlay && U.sel === id) { lab = "もう一度"; lc = "again"; }
     else if (id === v.drawn) lab = "引 " + (lab || tileName(id));
-    return `<button type="button" class="${cls}" data-tile="${id}" ${canPlay && same.has(id) ? "" : "disabled"} aria-label="${tileName(id)}${pen ? " おすすめ" : ""}${mine ? " 選んだ牌" : ""}">${ti(id)}${pen ? PEN : ""}${lab ? `<small class="${lc}">${lab}</small>` : ""}</button>`;
+    return `<button type="button" class="${cls}" data-tile="${id}" ${canPlay && same.has(id) ? "" : "disabled"} aria-label="${tileName(id)}${pen ? " 正解" : ""}${mine ? " 選んだ牌" : ""}">${ti(id)}${pen ? PEN : ""}${lab ? `<small class="${lc}">${lab}</small>` : ""}</button>`;
   }).join("")}</div></div>`;
 }
 
 /* ---------- 先生の紙 ---------- */
-const VERDICT = { best: "おすすめと同じです", even: "どちらも有力です", close: "少しだけ損な選び方です", miss: "もっと良い選び方があります" };
+const VERDICT = { best: "おすすめと同じです", both: "正解です", even: "どちらも有力です", close: "少しだけ損な選び方です", miss: "もっと良い選び方があります" };
 const SEAL = { attack: ["攻", "攻める"], watch: ["見", "様子を見る"], defend: ["守", "守る"] };
 const li = (r) => `<li>${rich(r.text)}${r.tiles.length ? named(r.tiles) : ""}</li>`;
 const actArt = (a) => (a.t === "discard" ? `${a.riichi ? "リーチして" : ""}${ti(a.tile)} <b>${tileName(a.tile)}</b>` : `<b>${esc(actionName(a))}</b>`);
 function paper(v, an, x, choice) {
-  const [c, cn] = SEAL[x.mode], mineDiff = choice && !sameAction(choice, x.best);
+  const [c, cn] = SEAL[x.mode], mineDiff = choice && !sameAction(choice, x.best); let mineLine = mineDiff;
   const cs = an.options.filter((o) => o.ev < 1e6).slice(0, 4), hi = cs[0]?.ev ?? 0, lo = Math.min(...cs.map((o) => o.ev), hi - 600);
-  return `<h2>${choice ? VERDICT[x.grade.level] : "先生のおすすめ"}</h2>
-  <div class="verdict"><div>${mineDiff ? `<p>あなた：${actArt(choice)}</p>` : ""}<p>おすすめ：${actArt(x.best)}</p></div><div class="seal">${c}<span>${cn}</span></div></div>
+  const rv = x.rivals, many = rv && (rv.list.length > 2 ? "どれも" : "どちらも");
+  if (rv) mineLine = mineDiff && x.grade.level !== "both";
+  return `<h2>${rv && (!choice || x.grade.level === "both") ? many + "正解です" : choice ? VERDICT[x.grade.level] : "先生のおすすめ"}</h2>
+  <div class="verdict"><div>${mineLine ? `<p>あなた：${actArt(choice)}</p>` : ""}${rv ? rv.list.map((r) => `<p>正解：${actArt(r.o.action)}${choice && sameAction(choice, r.o.action) ? "（あなたの選択）" : ""}</p>`).join("") : `<p>おすすめ：${actArt(x.best)}</p>`}</div><div class="seal">${c}<span>${cn}</span></div></div>
+  ${rv ? `<div class="mine rival"><h3>${rv.kind === "same" ? "どちらでも同じ場面" : "考え方しだいの場面"}</h3><p>${esc(rv.text)}</p>${rv.kind === "style" ? `<ul class="why">${rv.list.map((r) => `<li>${actArt(r.o.action)}：${r.label ? `<b>${esc(r.label)}</b>を大事にするなら。` : ""}${esc(r.text)}</li>`).join("")}</ul>` : ""}</div>` : ""}
   ${mineDiff && x.mine.length ? `<div class="mine"><h3>あなたの選び方について</h3><ul class="why" style="margin-top:0">${x.mine.map(li).join("")}</ul></div>` : ""}
-  <div class="mine"><h3>おすすめの理由</h3><ul class="why" style="margin-top:0">${x.reasons.map(li).join("")}</ul></div>
+  <div class="mine"><h3>${rv ? `${actArt(x.best)} を選ぶ理由` : "おすすめの理由"}</h3><ul class="why" style="margin-top:0">${x.reasons.map(li).join("")}</ul></div>
   <div class="big"><h3>大きな考え方：${esc(x.macro.title)}</h3><p>${esc(x.macro.text)}</p></div>
   ${cs.length > 1 ? `<div class="cands"><h3>選択肢の比較</h3>${cs.map((o) => `<div class="cand"><span>${o.action.t === "discard" ? (o.action.riichi ? "リーチ " : "") + ti(o.action.tile) + " " + tileName(o.action.tile) : esc(actionName(o.action))}</span><span class="bar"><i style="width:${Math.max(3, Math.round(((o.ev - lo) / (hi - lo || 1)) * 100))}%"></i></span><span>${x.mode === "defend" && o.danger?.label ? o.danger.label : o.e ? (o.e.shanten ? `${o.e.ukeN}枚で前進` : `待ち${o.e.ukeN}枚`) : ""}</span></div>`).join("")}<p class="note">棒は、上がりの見込み・点数・危険を合わせた目安です。</p></div>` : ""}`;
 }
-const PRESET = ["なぜこの牌がおすすめ？", "攻める？守る？", "どの役を狙う？", "相手は何を待っていそう？", "大きな考え方を詳しく"];
+const PRESET = ["なぜこの牌がおすすめ？", "もし誰かがリーチしていたら？", "攻める？守る？", "どの役を狙う？", "相手は何を待っていそう？", "大きな考え方を詳しく"];
 const chatKey = () => { const p = pos(); return p.h + ":" + p.n + (isReview() && U.reveal ? ":R" : ""); };
 const gameNow = () => (isReview() ? U.g : cur());
 // 同じ対局の、別の盤面でした質問
@@ -143,11 +147,11 @@ function keepBtn() {
 const KEPT = { ok: "この局を残しました。最初の画面から見返せます。", had: "この局は、もう残してあります。", full: `残せるのは${KEEP_MAX}局までです。いらない局を消してから残してください。` };
 function chat() {
   const list = gameNow().chats?.[chatKey()] || [];
-  const msgs = list.map((m) => (m.role === "user" ? `<div class="q">${rich(m.show)}</div>` : `<div class="a ${m.err ? "err" : ""}">${rich(m.content)}</div>`)).join("");
+  const msgs = list.map((m) => (m.role === "user" ? `<div class="q">${rich(m.show)}</div>` : `<div class="a ${m.err ? "err" : ""}">${rich(m.content)}</div>${m.calc ? `<p class="note calc">プログラムで計算した仮定：${m.calc.map(esc).join("、")}</p>` : ""}`)).join("");
   const sel = U.sel ?? U.alt?.tile, chips = [...(sel !== undefined && sel !== null ? [`[${kindOf(sel)}]`] : []), ...PRESET];
   return `<section class="chat" id="chat"><h3>この盤面について質問</h3>${isReview() && U.reveal ? '<p class="note">相手の手牌も見たうえで答えます。</p>' : ""}${pastList(gameNow(), chatKey())}<div id="msgs">${msgs}</div>${U.busy === chatKey() ? `<div class="a" id="live">${U.live ? rich(U.live) : "考えています…"}</div><button data-act="stop">質問を中止</button>` : `
   <div class="chips">${chips.map((c) => (c[0] === "[" ? `<button data-ask="${esc(tileName(sel))}を切るとどうなる？">${ti(sel)} を切るとどうなる？</button>` : `<button data-ask="${c}">${c}</button>`)).join("")}</div>
-  <label class="f" for="qtext" style="margin-top:6px">自由に質問</label><textarea id="qtext" placeholder="例：ここで鳴かずに進める手はありますか？">${esc(U.draft || "")}</textarea>
+  <label class="f" for="qtext" style="margin-top:6px">自由に質問</label><textarea id="qtext" placeholder="例：もし次に赤5筒を引いたら、何を切りますか？">${esc(U.draft || "")}</textarea>
   <div class="btns" style="margin-top:8px"><button class="main" data-act="send">質問する</button><button data-act="copy">盤面をコピー</button></div>
   ${canAsk() ? "" : ART ? '<p class="note">ここではClaudeに質問できません。「盤面をコピー」してチャットに貼ると聞けます。</p>' : '<p class="note">AIに質問するには、設定でAPIキーを入れてください。「盤面をコピー」してClaudeアプリに貼って聞くこともできます。</p>'}`}</section>`;
 }
@@ -179,8 +183,8 @@ async function loop() {
 function choose(a) {
   const an = analysis(), g = cur(), p = pos();
   U.choice = a; U.x = explain(U.v, an, a); U.sel = null; U.riichi = false;
-  (g.notes ||= {})[p.h + ":" + p.n] = note(an, a);
-  const lv = U.x.grade.level, quiet = set.stop === "diff" && (lv === "best" || lv === "even");
+  (g.notes ||= {})[p.h + ":" + p.n] = note(U.v, an, a);
+  const lv = U.x.grade.level, quiet = set.stop === "diff" && ["best", "both", "even"].includes(lv);
   if (quiet) { toast(VERDICT[lv]); return next(); }
   render(); toTop();
   if (set.autoAI && canAsk()) question("この場面の考え方を、くわしく教えてください。");
@@ -292,9 +296,9 @@ async function question(q) {
   const g = gameNow(), key = chatKey(), list = ((g.chats ||= {})[key] ||= []);
   const chosen = isReview() ? U.alt || U.st[U.i].action : U.choice;
   // 会話は盤面ごと。盤面と流れと前の質問は、送る時に作り直して最初の質問に付ける(記録には残さない)
-  await talk(g, key, list, { role: "user", content: (chosen ? `(生徒が選んだ行動: ${actionName(chosen, U.v)})\n` : "") + q, show: q }, currentText() + "\n\n# 質問\n");
+  await talk(g, key, list, { role: "user", content: (chosen ? `(生徒が選んだ行動: ${actionName(chosen, U.v)})\n` : "") + q, show: q }, currentText() + "\n\n# 質問\n", { s: structuredClone(U.s), g: { length: g.length, first: g.first } });
 }
-async function talk(g, key, list, msg, ctx = "") {
+async function talk(g, key, list, msg, ctx = "", at = null) {
   const owner = U; msg.at = Date.now(); list.push(msg); owner.busy = key; owner.live = ""; owner.draft = ""; render(); scrollChat();
   abort = new AbortController();
   const hist = []; for (const m of list) if (!m.err && !m.failed) hist.push({ role: m.role, content: m.role === "user" && ctx ? m.show : m.content });
@@ -302,9 +306,10 @@ async function talk(g, key, list, msg, ctx = "") {
   const signal = abort.signal;
   if (ART && !sample) { sample = (await window.claude?.use("sample")) || null; sampleOff = !sample; }
   const send = ART ? (o) => (sample ? askClaude(sample, o) : { ok: false, text: "ここではClaudeに質問できません。「盤面をコピー」してチャットで聞けます。" }) : (o) => ask({ key: set.key, model: set.model, ...o });
-  const r = await send({ messages: hist, signal, onText: (t) => { owner.live = t; const e = $("live"); if (e && U === owner && owner.busy === key) e.innerHTML = rich(t); } });
+  const did = [], calc = at ? makeCalc(at.s, at.g, (label) => { did.push(label); owner.live = `「${label}」を計算しています…`; const e = $("live"); if (e && U === owner && owner.busy === key) e.textContent = owner.live; }) : undefined;
+  const r = await send({ messages: hist, signal, calc, onText: (t) => { if (!t) return; owner.live = t; const e = $("live"); if (e && U === owner && owner.busy === key) e.innerHTML = rich(t); } });
   owner.busy = null; owner.live = "";
-  if (r.ok) list.push({ role: "assistant", content: r.text, at: Date.now() }); else { msg.failed = true; list.push({ role: "assistant", content: r.text, err: true }); }
+  if (r.ok) list.push({ role: "assistant", content: r.text, at: Date.now(), ...(did.length ? { calc: [...new Set(did)] } : {}) }); else { msg.failed = true; list.push({ role: "assistant", content: r.text, err: true }); }
   // 失敗した質問が最初の1件なら、盤面の文は次の質問で付け直す
   if (msg.failed) msg.err = true;
   persist(); if (U === owner) { keepDraft(); render(); }

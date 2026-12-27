@@ -2,13 +2,15 @@
 import { kindOf, isHonor, isYaochu, kindName, tileName, isRed, numOf, doraOf, countsOf } from "./tiles.js";
 import { MODE, findOption, grade, actionName, tileDanger, flex } from "./advisor.js";
 import { relName } from "./view.js";
+import { rivals } from "./rivals.js";
 
 const pct = (x) => Math.round(x * 100);
 const shName = (s) => (s === 0 ? "テンパイ(あと1枚で上がり)" : `あと${s + 1}枚で上がり(${s}シャンテン)`);
 const names = (ks) => ks.map(kindName).join("・");
 // 理由 = {text, tiles:[kind], hl:{seat, kinds}|null}
 export function explain(v, an, action) {
-  const best = an.best, mine = findOption(an, action) || best, g = grade(an, action);
+  const best = an.best, mine = findOption(an, action) || best, rv = rivals(v, an), g = grade(an, action);
+  const right = !!rv?.list.some((r) => r.o === mine); // 正解が2つ以上あり、そのどれかを選んだ
   const R = [], same = mine === best, ba = best.action, me = v.players[v.seat];
   const add = (text, tiles = [], hl = null) => R.push({ text, tiles, hl });
 
@@ -54,8 +56,8 @@ export function explain(v, an, action) {
     }
   }
   const M = [];
-  if (!same) compare(v, an, mine, best, (text, tiles = [], hl = null) => M.push({ text, tiles, hl }));
-  return { grade: g, best: ba, bestName: actionName(ba, v), reasons: R.slice(0, 4), mine: M.slice(0, 3), macro: macro(v, an), modeName: MODE[an.mode], mode: an.mode };
+  if (!same && !right) compare(v, an, mine, best, (text, tiles = [], hl = null) => M.push({ text, tiles, hl }));
+  return { grade: right ? { ...g, level: "both" } : g, rivals: rv, best: ba, bestName: actionName(ba, v), reasons: R.slice(0, 4), mine: M.slice(0, 3), macro: macro(v, an), modeName: MODE[an.mode], mode: an.mode };
 }
 export const sujiOf = (k) => (isHonor(k) ? [] : [k - 3, k + 3].filter((x) => x >= 0 && x < 27 && Math.floor(x / 9) === Math.floor(k / 9)));
 

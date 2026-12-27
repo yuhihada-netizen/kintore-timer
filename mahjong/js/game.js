@@ -87,7 +87,7 @@ export function legal(s, seat) {
   if (s.phase === "react" && s.pending.need.includes(seat) && !(seat in s.pending.resp)) return s.pending.opts[seat];
   return out;
 }
-function reactOptions(s, seat) {
+export function reactOptions(s, seat) {
   const { tile, from, kind } = s.pending, p = s.players[seat], k = kindOf(tile), out = [];
   const w = waitsOf(p);
   if (w.includes(k) && !furiten(p, w) && winOf(s, seat, tile, false, kind === "kakan")) out.push({ t: "react", seat, a: "ron" });
