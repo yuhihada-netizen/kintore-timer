@@ -4,7 +4,7 @@ import { makeCloud } from "../js/cloud.js";
 const fake = () => {
   const m = new Map(), snap = (id) => ({ id, exists: m.has(id), data: () => m.get(id), metadata: { fromCache: false } });
   return { m, fail: false, doc(id) { return { get: async () => snap(id), set: async (b) => { if (this.fail) throw { code: "unavailable" }; m.set(id, structuredClone(b)); } }; },
-    where: () => ({ orderBy: () => ({ limit: () => ({ get: async () => ({ docs: [...m.keys()].filter((k) => k.startsWith("g-")).map(snap), metadata: { fromCache: false } }) }) }) }) };
+    where: (_, __, kind) => ({ orderBy: () => ({ limit: () => ({ get: async () => ({ docs: [...m.keys()].filter((k) => m.get(k).kind === kind).map(snap), metadata: { fromCache: false } }) }) }) }) };
 };
 const fresh = () => ({ settings: { key: "sk-secret", level: "normal" }, current: null, games: [] });
 const wait = () => new Promise((r) => setTimeout(r, 5));

@@ -3,11 +3,12 @@
 export function makeCloud(db, store = null) {
   const known = {}, dirty = new Set();
   let ready = false, running = null;
-  db.at ||= {};
+  db.at ||= {}; db.saved ||= [];
   const items = () => {
     const { key, ...settings } = db.settings; // APIキーは送らない
     const o = { settings: JSON.stringify(settings), current: JSON.stringify(db.current) };
     for (const g of db.games) o["g-" + g.id] = JSON.stringify(g);
+    for (const x of db.saved) o["s-" + x.id] = JSON.stringify(x);
     return o;
   };
   Object.assign(known, items());
@@ -20,23 +21,25 @@ export function makeCloud(db, store = null) {
     },
     // playing の間は、打っている対局を入れ替えない。戻り値: 何か取り込んだか
     async pull(playing = () => false) {
-      const [set, cur, list] = await Promise.all([store.doc("settings").get(), store.doc("current").get(), store.where("kind", "==", "game").orderBy("at", "desc").limit(30).get()]);
-      if ([set, cur, list].some((x) => x.metadata?.fromCache)) throw { code: "unavailable" };
+      const recent = (kind, n) => store.where("kind", "==", kind).orderBy("at", "desc").limit(n).get();
+      const [set, cur, list, kept] = await Promise.all([store.doc("settings").get(), store.doc("current").get(), recent("game", 30), recent("saved", 100)]);
+      if ([set, cur, list, kept].some((x) => x.metadata?.fromCache)) throw { code: "unavailable" };
       c.touch();
       let got = false; const have = items(), seen = {};
-      for (const s of [set, cur, ...list.docs]) {
+      for (const s of [set, cur, ...list.docs, ...kept.docs]) {
         if (!s.exists) continue;
         const { json, at } = s.data(), id = s.id; seen[id] = at;
-        const missing = id.startsWith("g-") && !(id in have);
+        const missing = /^[gs]-/.test(id) && !(id in have);
         if (!missing && !(at > (db.at[id] || 0))) continue;
         if (id === "current" && playing()) continue;
         let v; try { v = JSON.parse(json); } catch { continue; }
         if (id === "settings") Object.assign(db.settings, v);
         else if (id === "current") db.current = v;
+        else if (id.startsWith("s-")) db.saved = [...db.saved.filter((x) => "s-" + x.id !== id), v];
         else db.games = [...db.games.filter((g) => "g-" + g.id !== id), v];
         known[id] = json; db.at[id] = at; dirty.delete(id); got = true;
       }
-      db.games.sort((a, b) => b.date - a.date);
+      for (const k of ["games", "saved"]) db[k].sort((a, b) => b.date - a.date);
       for (const id of Object.keys(items())) if ((db.at[id] || 0) > (seen[id] || 0)) dirty.add(id);
       ready = true; c.status = "on"; c.flush();
       return got;
@@ -47,7 +50,7 @@ export function makeCloud(db, store = null) {
     if (!ready) return;
     for (let id; (id = dirty.values().next().value); ) {
       dirty.delete(id);
-      const body = { kind: id.startsWith("g-") ? "game" : id, json: known[id], at: db.at[id] };
+      const body = { kind: { "g-": "game", "s-": "saved" }[id.slice(0, 2)] || id, json: known[id], at: db.at[id] };
       try { await store.doc(id).set(body); c.status = "on"; }
       catch { dirty.add(id); c.status = "off"; return; } // 次の保存の時にもう一度送る
     }

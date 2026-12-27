@@ -190,3 +190,7 @@ table{border-collapse:collapse;width:100%}td,th{padding:7px 4px;border-bottom:1p
  .game:not(.land) .play .acts{grid-area:5/1;position:static;align-content:center;overflow-y:auto}
  .game:not(.land) .play .paper{grid-area:1/2/-1/3;height:auto;position:static;overflow-y:auto}
 }
+.past{margin:10px 0;border:1px solid var(--rule);border-radius:6px;padding:0 12px}.past summary{min-height:44px;display:flex;align-items:center;cursor:pointer}.past summary::before{content:"▸";margin-right:8px}.past[open] summary::before{content:"▾"}
+.pastone{border-top:1px solid var(--rule);padding:10px 0 14px}.pastone p{margin:0}
+.pastbox{border:0;padding:0}.games b{overflow-wrap:anywhere;text-align:right}
+#memo{width:100%;font-size:16px}

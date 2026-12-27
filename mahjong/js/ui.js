@@ -8,6 +8,8 @@ import { positionText, revealText, ask, askClaude, MODELS } from "./ai.js";
 import { sprite, art } from "./tileart.js";
 import { db, save, cloud } from "./store.js";
 import { steps, open, note, summary, CATS } from "./review.js";
+import { flowText, pastText, pastTalks, talksText } from "./flow.js";
+import { kept, isKept, keepHand, dropHand, KEEP_MAX } from "./keep.js";
 
 const ART = document.documentElement.dataset.host === "artifact"; // Claudeの中で開く版
 let sample = null, sampleOff = false;
@@ -117,11 +119,33 @@ function paper(v, an, x, choice) {
 const PRESET = ["なぜこの牌がおすすめ？", "攻める？守る？", "どの役を狙う？", "相手は何を待っていそう？", "大きな考え方を詳しく"];
 const chatKey = () => { const p = pos(); return p.h + ":" + p.n + (isReview() && U.reveal ? ":R" : ""); };
 const gameNow = () => (isReview() ? U.g : cur());
+// 同じ対局の、別の盤面でした質問
+function pastList(g, skip) {
+  const t = pastTalks(g, skip);
+  return t.length ? `<details class="past" ${U.past ? "open" : ""}><summary>前にした質問（${t.length}場面）</summary>${t.reverse().map((x) => `<div class="pastone"><p><b>${x.name}</b>${x.open ? "（相手の手牌を見た質問）" : ""}</p>${x.qa.map((m) => `<div class="q">${rich(m.q)}</div><div class="a">${rich(m.a)}</div>`).join("")}<button data-scene="${x.key}">この場面を開く</button></div>`).join("")}</details>` : "";
+}
+function openScene(key) {
+  const [h, n, r] = key.split(":"), find = (st) => st.findIndex((s) => s.h === +h && s.n === +n);
+  const i = find(isReview() ? U.st : steps(cur())); if (i < 0) return toast("この場面は、牌を選んだ後に開けます。");
+  if (!isReview()) { keepDraft(); startReview(cur(), true, i); }
+  else { U.reveal = !!r && !U.ongoing; go(i); }
+  scrollChat();
+}
+/* 覚えておきたい局 */
+const handDone = (g, h) => !!g.final || (g.closed || 0) > h;
+const keepAt = () => (U.done ? [U.done.g, U.done.g.closed - 1, null] : isReview() ? [U.g, U.st[U.i].h, U.st[U.i].n] : [cur(), pos().h, pos().n]);
+function keepBtn() {
+  if (U.saved) return "";
+  const [g, h] = keepAt();
+  if (isKept(db, g, h)) return '<button disabled>この局は残してあります</button>';
+  return `<button data-act="keep" aria-pressed="${g.keep?.h === h}">${g.keep?.h === h ? "残すのをやめる" : "この局を覚えておく"}</button>`;
+}
+const KEPT = { ok: "この局を残しました。最初の画面から見返せます。", had: "この局は、もう残してあります。", full: `残せるのは${KEEP_MAX}局までです。いらない局を消してから残してください。` };
 function chat() {
   const list = gameNow().chats?.[chatKey()] || [];
   const msgs = list.map((m) => (m.role === "user" ? `<div class="q">${rich(m.show)}</div>` : `<div class="a ${m.err ? "err" : ""}">${rich(m.content)}</div>`)).join("");
   const sel = U.sel ?? U.alt?.tile, chips = [...(sel !== undefined && sel !== null ? [`[${kindOf(sel)}]`] : []), ...PRESET];
-  return `<section class="chat" id="chat"><h3>この盤面について質問</h3>${isReview() && U.reveal ? '<p class="note">相手の手牌も見たうえで答えます。</p>' : ""}<div id="msgs">${msgs}</div>${U.busy === chatKey() ? `<div class="a" id="live">${U.live ? rich(U.live) : "考えています…"}</div><button data-act="stop">質問を中止</button>` : `
+  return `<section class="chat" id="chat"><h3>この盤面について質問</h3>${isReview() && U.reveal ? '<p class="note">相手の手牌も見たうえで答えます。</p>' : ""}${pastList(gameNow(), chatKey())}<div id="msgs">${msgs}</div>${U.busy === chatKey() ? `<div class="a" id="live">${U.live ? rich(U.live) : "考えています…"}</div><button data-act="stop">質問を中止</button>` : `
   <div class="chips">${chips.map((c) => (c[0] === "[" ? `<button data-ask="${esc(tileName(sel))}を切るとどうなる？">${ti(sel)} を切るとどうなる？</button>` : `<button data-ask="${c}">${c}</button>`)).join("")}</div>
   <label class="f" for="qtext" style="margin-top:6px">自由に質問</label><textarea id="qtext" placeholder="例：ここで鳴かずに進める手はありますか？">${esc(U.draft || "")}</textarea>
   <div class="btns" style="margin-top:8px"><button class="main" data-act="send">質問する</button><button data-act="copy">盤面をコピー</button></div>
@@ -166,6 +190,7 @@ function finishHand() {
   const g = cur();
   if (!g.closed || g.closed !== g.hands.length) {
     g.closed = g.hands.length; g.scoresNow = [...U.s.scores];
+    if (g.keep) { if (g.keep.h === g.closed - 1) toast(KEPT[keepHand(db, g, g.keep.h, g.keep.n)]); delete g.keep; }
     nextHand(g, U.s); // 次の局を足すか、対局終了にする
     g.showing = true;
     if (g.final) { db.games.unshift(g); db.current = null; }
@@ -183,7 +208,7 @@ function resultScreen() {
   else body = `<h2>${esc(r.reason)}</h2><p>${r.reason !== "流局" ? "最初からやり直します。" : r.tenpai.length ? "テンパイ：" + r.tenpai.map((x) => relName(x)).join("、") : "全員ノーテン(テンパイしていない)"}</p>`;
   return `<div class="page result"><h1>${roundName(v)}の結果</h1>${body}<h2>点数</h2><table>${[0, 1, 2, 3].map((i) => `<tr><td>${relName(i)}</td><td class="n">${r.before[i]}</td><td class="n">${r.delta[i] > 0 ? "+" : ""}${r.delta[i] || "±0"}</td><td class="n"><b>${s.scores[i]}</b></td></tr>`).join("")}</table>
   ${g.final ? `<h2>最終順位</h2><table>${g.final.rank.map((x, i) => `<tr><td>${i + 1}位</td><td>${relName(x)}</td><td class="n"><b>${g.final.scores[x]}</b></td></tr>`).join("")}</table>` : ""}
-  <div class="btns">${g.final ? '<button class="main" data-act="toreview">感想戦をする</button><button data-act="home">最初の画面へ</button>' : '<button class="main" data-act="nexthand">次の局へ</button><button data-act="lookback">この局を見返す</button>'}</div></div>`;
+  <div class="btns">${g.final ? '<button class="main" data-act="toreview">感想戦をする</button><button data-act="home">最初の画面へ</button>' : '<button class="main" data-act="nexthand">次の局へ</button><button data-act="lookback">この局を見返す</button>'}${keepBtn()}</div></div>`;
 }
 function actions() {
   const o = U.v.options, b = [];
@@ -207,7 +232,7 @@ function playScreen() {
   const v = U.v, mine = v.options.length > 1, x = U.choice ? U.x : U.hint ? explain(v, analysis(), analysis().best.action) : null;
   const hl = x ? [...x.reasons, ...(U.choice ? x.mine : [])].map((r) => r.hl) : [];
   return `<div class="play ${U.fold ? "fold" : ""}">${top(v, `<button data-act="hint" aria-pressed="${!!U.hint}" ${mine && !U.choice ? "" : "disabled"}>ヒント</button><button data-act="ask" aria-pressed="${!!U.asking}" ${mine ? "" : "disabled"}>質問</button><button data-act="home">中断</button>`)}${mat(v, hl)}${handRow(v, { x, choice: U.choice, canPlay: mine && !U.choice && v.phase === "discard", showDanger: !!x, an: x && analysis() })}${actions()}
-  ${x || U.asking ? `<div class="paper">${x ? paper(v, analysis(), x, U.choice) : ""}${U.asking ? chat() + (steps(cur()).length ? '<div class="btns"><button data-act="lookback">1手前を見る</button></div>' : "") : `<div class="btns"><button data-act="more">もっと詳しく(AI)</button><button data-act="ask">この盤面に質問</button>${steps(cur()).length ? '<button data-act="lookback">1手前を見る</button>' : ""}</div>`}</div>` : `<div class="paper idle"><p class="note">${v.phase === "react" && mine ? "鳴くか、スキップするかを選ぶと、先生の答えが出ます。" : "捨てたい牌を押して選び、同じ牌をもう一度押すか「切る」ボタンを押すと捨てられます。捨てた後、ここに先生の答えと理由が出ます。迷ったら、上の「ヒント」で先に見られます。"}</p>${steps(cur()).length ? '<div class="btns"><button data-act="lookback">1手前を見る</button></div>' : ""}</div>`}</div>`;
+  ${x || U.asking ? `<div class="paper">${x ? paper(v, analysis(), x, U.choice) : ""}${U.asking ? chat() + `<div class="btns">${steps(cur()).length ? '<button data-act="lookback">1手前を見る</button>' : ""}${keepBtn()}</div>` : `<div class="btns"><button data-act="more">もっと詳しく(AI)</button><button data-act="ask">この盤面に質問</button>${steps(cur()).length ? '<button data-act="lookback">1手前を見る</button>' : ""}${keepBtn()}</div>`}</div>` : `<div class="paper idle"><p class="note">${v.phase === "react" && mine ? "鳴くか、スキップするかを選ぶと、先生の答えが出ます。" : "捨てたい牌を押して選び、同じ牌をもう一度押すか「切る」ボタンを押すと捨てられます。捨てた後、ここに先生の答えと理由が出ます。迷ったら、上の「ヒント」で先に見られます。"}</p>${steps(cur()).length ? '<div class="btns"><button data-act="lookback">1手前を見る</button></div>' : ""}</div>`}</div>`;
 }
 
 /* ---------- 感想戦・見返し ---------- */
@@ -227,13 +252,14 @@ function reviewHome() {
   const m = U.sum, max = Math.max(1200, ...m.notes.map((n) => Math.min(n.loss || 0, 4000)));
   const w = m.worst && CATS[m.worst], g = U.g;
   const list = g.chats?.summary || [];
-  return `<div class="page"><h1>感想戦</h1><p>${m.total}回の選択のうち、${m.good}回がおすすめと同じか、同じくらい有力でした。${g.final ? `結果は${g.final.rank.indexOf(0) + 1}位(${g.final.scores[0]}点)です。` : ""}</p>
+  const sv = U.saved, at = sv && sv.n !== null ? U.st.findIndex((s) => s.n >= sv.n) : -1;
+  return `<div class="page"><h1>${sv ? "覚えておきたい局" : "感想戦"}</h1>${sv ? `<p>${day(sv.date)}に残した${sv.name}</p><label class="f" for="memo">メモ<input id="memo" value="${esc(sv.memo)}" maxlength="60" placeholder="例：リーチを受けて降りた局"></label>${at >= 0 ? `<div class="btns"><button class="main" data-go="${at}">残した場面を開く</button></div>` : ""}` : ""}<p>${m.total}回の選択のうち、${m.good}回がおすすめと同じか、同じくらい有力でした。${g.final ? `結果は${g.final.rank.indexOf(0) + 1}位(${g.final.scores[0]}点)です。` : ""}</p>
   <h2>${w ? "次の課題：" + w[0] : "大きなくせは見つかりませんでした"}</h2><p>${w ? w[1] : "この調子で、押し引き(攻めるか守るか)の理由を言葉にしながら打ってみましょう。"}</p>
   ${Object.keys(m.cats).length ? `<table>${Object.entries(m.cats).sort((a, b) => b[1].loss - a[1].loss).map(([k, c]) => `<tr><td>${CATS[k][0]}</td><td class="n">${c.count}回</td></tr>`).join("")}</table>` : ""}
   <h2>大事な場面</h2><div class="stack">${m.key.map((k) => `<button data-go="${U.st.findIndex((s) => s.h === k.h && s.n === k.n)}">${stepName(k)} ${k.cat ? CATS[k.cat][0] : "攻めと守りが切り替わった場面"}</button>`).join("") || "<p>差が大きい場面はありませんでした。1手ずつ見返せます。</p>"}</div>
   <h2>対局の流れ</h2><p class="note">棒が高いほど、おすすめとの差が大きかった場面です。押すとその場面が開きます。</p>
   <div class="graph">${m.notes.map((n, i) => `<button class="${n.level === "miss" ? "m" : n.level === "close" ? "c" : ""}" data-go="${i}" aria-label="${i + 1}手目"><i style="height:${Math.max(4, (Math.min(n.loss || 0, 4000) / max) * 100)}%"></i></button>`).join("")}</div>
-  <div class="btns"><button class="main" data-go="0">最初から1手ずつ見る</button><button data-act="sumai">AIに全体の講評を聞く</button><button data-act="home">最初の画面へ</button></div>
+  <div class="btns"><button class="main" data-go="0">最初から1手ずつ見る</button><button data-act="sumai">AIに全体の講評を聞く</button><button data-act="home">最初の画面へ</button></div>${sv ? `<div class="btns">${U.drop ? '<span>この局とメモを消しますか？</span><button data-act="dropyes">消す</button><button data-act="dropno">やめる</button>' : '<button data-act="drop">この局を消す</button>'}</div>` : ""}<div class="chat pastbox">${pastList(g)}</div>
   <div class="chat" ${list.length || U.busy === "summary" ? "" : "hidden"}>${list.map((x) => (x.role === "assistant" ? `<div class="a ${x.err ? "err" : ""}">${rich(x.content)}</div>` : "")).join("")}${U.busy === "summary" ? `<div class="a" id="live">${U.live ? rich(U.live) : "対局全体を見ています…"}</div>` : ""}</div></div>`;
 }
 function reviewScreen() {
@@ -247,7 +273,7 @@ function reviewScreen() {
   <div class="acts"><div class="stepper"><button data-go="${U.i - 1}" ${U.i ? "" : "disabled"}>1手戻る</button><select id="jump" aria-label="局を選ぶ">${U.g.hands.map((h, i) => { const f = U.st.findIndex((q) => q.h === i); return f < 0 ? "" : `<option value="${f}" ${st.h === i ? "selected" : ""}>${stepName(U.st[f])}${st.h === i ? ` ${v.turnNo || 1}巡目` : ""}</option>`; }).join("")}</select><button data-go="${U.i + 1}" ${U.i < U.st.length - 1 ? "" : "disabled"}>1手進む</button></div>${foldBtn()}</div>
   <div class="paper">${U.alt ? '<p class="note">別の選び方を試しています。<button class="plain" data-act="unalt">実際の選択に戻す</button></p>' : ""}${paper(v, an, x, ch)}
   <p class="note">${canAlt ? "手牌を押すと、別の牌を切っていた場合と比べられます。" : ""}</p>
-  <div class="btns">${alts.map(([a, i]) => `<button data-alt="${i}">${esc(actionName(a))}の場合</button>`).join("")}${U.ongoing ? "" : `<button data-act="reveal">${U.reveal ? "相手の手牌を隠す" : "相手の手牌も見る"}</button>`}</div>${chat()}</div></div>`;
+  <div class="btns">${alts.map(([a, i]) => `<button data-alt="${i}">${esc(actionName(a))}の場合</button>`).join("")}${U.ongoing ? "" : `<button data-act="reveal">${U.reveal ? "相手の手牌を隠す" : "相手の手牌も見る"}</button>`}${keepBtn()}</div>${chat()}</div></div>`;
 }
 
 /* ---------- AI ---------- */
@@ -255,7 +281,8 @@ let abort = null;
 function currentText() {
   const chosen = isReview() ? U.alt || U.st[U.i].action : U.choice;
   const an = isReview() ? U.an : analysis();
-  return positionText(U.v, an, chosen) + (isReview() && U.reveal ? revealText(U.s, 0) : "");
+  const g = gameNow(), p = pos(), open = isReview() && !!U.reveal;
+  return [positionText(U.v, an, chosen) + (open ? revealText(U.s, 0) : ""), flowText(g, p.h, p.n), pastText(g, p.h), talksText(g, chatKey(), open)].filter(Boolean).join("\n\n");
 }
 async function question(q) {
   q = q.trim(); if (!q) return toast("質問を入力してください。");
@@ -264,20 +291,20 @@ async function question(q) {
   if (!canAsk()) { U.draft = q; render(); toast(ART ? "ここではClaudeに質問できません。" : "設定でAPIキーを入れると質問できます。"); return scrollChat(); }
   const g = gameNow(), key = chatKey(), list = ((g.chats ||= {})[key] ||= []);
   const chosen = isReview() ? U.alt || U.st[U.i].action : U.choice;
-  // 会話は盤面ごと。最初の質問に盤面を付け、後からは質問だけを足す
-  const ok = list.filter((m) => !m.err), content = ok.length ? (chosen ? `(生徒が選んだ行動: ${actionName(chosen, U.v)})\n` : "") + q : currentText() + "\n\n# 質問\n" + q;
-  await talk(g, key, list, { role: "user", content, show: q });
+  // 会話は盤面ごと。盤面と流れと前の質問は、送る時に作り直して最初の質問に付ける(記録には残さない)
+  await talk(g, key, list, { role: "user", content: (chosen ? `(生徒が選んだ行動: ${actionName(chosen, U.v)})\n` : "") + q, show: q }, currentText() + "\n\n# 質問\n");
 }
-async function talk(g, key, list, msg) {
-  const owner = U; list.push(msg); owner.busy = key; owner.live = ""; owner.draft = ""; render(); scrollChat();
+async function talk(g, key, list, msg, ctx = "") {
+  const owner = U; msg.at = Date.now(); list.push(msg); owner.busy = key; owner.live = ""; owner.draft = ""; render(); scrollChat();
   abort = new AbortController();
-  const hist = []; for (const m of list) if (!m.err && !m.failed) hist.push({ role: m.role, content: m.content });
+  const hist = []; for (const m of list) if (!m.err && !m.failed) hist.push({ role: m.role, content: m.role === "user" && ctx ? m.show : m.content });
+  hist[hist.length - 1].content = msg.content; hist[0].content = ctx + hist[0].content;
   const signal = abort.signal;
   if (ART && !sample) { sample = (await window.claude?.use("sample")) || null; sampleOff = !sample; }
   const send = ART ? (o) => (sample ? askClaude(sample, o) : { ok: false, text: "ここではClaudeに質問できません。「盤面をコピー」してチャットで聞けます。" }) : (o) => ask({ key: set.key, model: set.model, ...o });
   const r = await send({ messages: hist, signal, onText: (t) => { owner.live = t; const e = $("live"); if (e && U === owner && owner.busy === key) e.innerHTML = rich(t); } });
   owner.busy = null; owner.live = "";
-  if (r.ok) list.push({ role: "assistant", content: r.text }); else { msg.failed = true; list.push({ role: "assistant", content: r.text, err: true }); }
+  if (r.ok) list.push({ role: "assistant", content: r.text, at: Date.now() }); else { msg.failed = true; list.push({ role: "assistant", content: r.text, err: true }); }
   // 失敗した質問が最初の1件なら、盤面の文は次の質問で付け直す
   if (msg.failed) msg.err = true;
   persist(); if (U === owner) { keepDraft(); render(); }
@@ -289,16 +316,18 @@ async function summaryAI() {
   if (U.busy) return;
   const m = U.sum, g = U.g, list = ((g.chats ||= {}).summary = []);
   const scenes = m.key.map((k, i) => { const p = open(g, k); return `## 場面${i + 1}\n` + positionText(p.v, p.an, k.action); }).join("\n\n");
-  const content = `1回の対局を振り返ります。結果: ${g.final ? g.final.rank.indexOf(0) + 1 + "位、" + g.final.scores[0] + "点" : "途中"}。${m.total}回の選択のうち${m.good}回がおすすめと同じか同程度。差があった選択の内訳: ${Object.entries(m.cats).map(([k, c]) => CATS[k][0] + c.count + "回").join("、") || "なし"}。\n\n${scenes}\n\n# お願い\n対局全体の講評をしてください。良かった点、くせ、次の対局で意識することを1つだけ、の順に、700字以内で。判断の良し悪しは、その時に見えていた情報で評価し、結果の運とは分けてください。`;
+  const content = `${U.saved ? "1局だけ" : "1回の対局"}を振り返ります。結果: ${g.final ? g.final.rank.indexOf(0) + 1 + "位、" + g.final.scores[0] + "点" : "途中"}。${m.total}回の選択のうち${m.good}回がおすすめと同じか同程度。差があった選択の内訳: ${Object.entries(m.cats).map(([k, c]) => CATS[k][0] + c.count + "回").join("、") || "なし"}。\n\n${scenes}\n\n# お願い\n対局全体の講評をしてください。良かった点、くせ、次の対局で意識することを1つだけ、の順に、700字以内で。判断の良し悪しは、その時に見えていた情報で評価し、結果の運とは分けてください。`;
   await talk(g, "summary", list, { role: "user", content, show: "" });
 }
 
 /* ---------- そのほかの画面 ---------- */
+const day = (d) => new Date(d).toLocaleDateString("ja-JP", { month: "long", day: "numeric" });
 function home() {
   const demo = [4, 5, 6, 12, 13, 27], g = db.current;
   return `<div class="page"><div class="hero"><h1>麻雀コーチ</h1><div class="demo">${demo.map((k, i) => `<span>${tk(k)}${i === 5 ? PEN : ""}</span>`).join("")}</div><p>1打ごとに、切る牌とその理由、大きな考え方を先生が教えます。</p></div>
   <div class="stack">${U.confirm ? '<p>途中の対局を終わりにして、新しく始めますか？ 途中の対局は残りません。</p><button class="main" data-act="newyes">新しく始める</button><button data-act="home">やめる</button>' : g ? '<button class="main" data-act="resume">対局を続ける</button><button data-act="new">新しく対局を始める</button>' : '<button class="main" data-act="new">対局を始める</button>'}<button data-act="settings">設定</button><button data-act="rules">遊び方・ルール・言葉</button></div>
-  <h2>感想戦</h2><div class="games">${db.games.length ? db.games.map((x, i) => `<button data-game="${i}"><span>${new Date(x.date).toLocaleDateString("ja-JP", { month: "long", day: "numeric" })} ${x.length === "east" ? "東風戦" : "半荘戦"}</span><b>${x.final.rank.indexOf(0) + 1}位 ${x.final.scores[0]}点</b></button>`).join("") : "<p>対局が終わると、ここから1手ずつ見返せます。</p>"}</div>${ART ? `<p class="note">${cloud.status === "on" ? "対局の記録は、あなた専用の場所に保存しています。別の端末でも続きから打てます。" : "今は、対局の記録をこの端末にだけ保存しています。"}</p><claude-share></claude-share>` : ""}</div>`;
+  <h2>覚えておきたい局</h2><div class="games">${kept(db).map((x) => `<button data-saved="${x.id}"><span>${day(x.date)} ${x.name}</span><b>${esc(x.memo) || "メモなし"}</b></button>`).join("") || "<p>先生の答えや結果の画面で「この局を覚えておく」を押すと、ここに残ります。</p>"}</div>
+  <h2>感想戦</h2><div class="games">${db.games.length ? db.games.map((x, i) => `<button data-game="${i}"><span>${day(x.date)} ${x.length === "east" ? "東風戦" : "半荘戦"}</span><b>${x.final.rank.indexOf(0) + 1}位 ${x.final.scores[0]}点</b></button>`).join("") : "<p>対局が終わると、ここから1手ずつ見返せます。</p>"}</div>${ART ? `<p class="note">${cloud.status === "on" ? "対局の記録は、あなた専用の場所に保存しています。別の端末でも続きから打てます。" : "今は、対局の記録をこの端末にだけ保存しています。"}</p><claude-share></claude-share>` : ""}</div>`;
 }
 const sel = (id, name, opts) => `<label class="f" for="${id}">${name}<select id="${id}" data-set="${id}">${opts.map(([v, n]) => `<option value="${v}" ${set[id] === v ? "selected" : ""}>${n}</option>`).join("")}</select></label>`;
 const ck = (id, name) => `<label class="ck" for="${id}"><input type="checkbox" id="${id}" data-set="${id}" ${set[id] ? "checked" : ""}>${name}</label>`;
@@ -345,6 +374,17 @@ const ACT = {
   ask: () => { const close = U.asking && !U.choice && !U.fold; keepDraft(); U.fold = false; U.asking = !close; render(); if (!close) scrollChat(); },
   fold: () => { U.fold = !U.fold; document.querySelector(".play").classList.toggle("fold", U.fold); document.querySelector(".foldb").textContent = U.fold ? "答えを見る" : "盤面を見る"; },
   more: () => question("この場面の考え方を、くわしく教えてください。"),
+  // 打っている途中の局は印だけ付け、局が終わった時に写しを残す
+  keep: () => {
+    const [g, h, n] = keepAt();
+    if (handDone(g, h)) toast(KEPT[keepHand(db, g, h, n)]);
+    else if (g.keep?.h === h) { delete g.keep; toast("残すのをやめました。"); }
+    else if (kept(db).length >= KEEP_MAX) toast(KEPT.full);
+    else { g.keep = { h, n }; toast("この局が終わったら残します。"); }
+    persist(); keepDraft(); render();
+  },
+  drop: () => { U.drop = true; render(); }, dropno: () => { U.drop = false; render(); },
+  dropyes: () => { dropHand(db, U.saved.id); persist(); show("home"); toast("局を消しました。"); },
   next, nexthand: resume, send: () => question($("qtext").value), stop: () => abort?.abort(),
   copy: async () => { const t = currentText() + "\n\n# 質問\n" + ($("qtext")?.value || ""); try { await navigator.clipboard.writeText(t); toast("盤面をコピーしました。"); } catch { toast("コピーできませんでした。"); } },
   lookback: () => startReview(U.done?.g || cur(), true), toreview: () => startReview(U.done.g), revhome: () => { U.home = true; render(); toTop(); },
@@ -366,13 +406,17 @@ app.addEventListener("click", (e) => {
   if (d.alt !== undefined) { U.alt = U.v.options[+d.alt]; return render(); }
   if (d.go !== undefined) return go(+d.go);
   if (d.ask) return question(d.ask);
+  if (d.scene) return openScene(d.scene);
+  if (d.saved) { const x = kept(db).find((y) => y.id === d.saved); if (x) { startReview(x.g); U.saved = x; render(); } return; }
   if (d.game !== undefined) return startReview(db.games[+d.game]);
 });
 app.addEventListener("change", (e) => {
   const t = e.target;
   if (t.id === "jump") return go(+t.value);
+  if (t.id === "memo") { U.saved.memo = t.value.trim(); persist(); return toast("メモを保存しました。"); }
   if (t.dataset.set) { set[t.dataset.set] = t.type === "checkbox" ? t.checked : t.value; persist(); toast("設定を変えました。"); }
 });
+app.addEventListener("toggle", (e) => { if (e.target.matches?.(".past")) U.past = e.target.open; }, true);
 document.addEventListener("keydown", (e) => { if (isReview() && !U.home && !/TEXTAREA|SELECT|INPUT/.test(e.target.tagName)) { if (e.key === "ArrowLeft") go(U.i - 1); if (e.key === "ArrowRight") go(U.i + 1); } });
 if (!ART) { render(); navigator.serviceWorker?.register("sw.js").catch(() => {}); }
 else {
